@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { FloatingNavbar } from '@/components/FloatingNavbar'
+import { Loader } from "@/components/ui/loader"
 
 export default function DashboardLayout({
   children,
@@ -22,25 +23,20 @@ export default function DashboardLayout({
 
   useEffect(() => {
     if (!loading && !user) {
-      router.push('/')
+      router.push('/unauthorized')
     }
   }, [user, loading, router])
 
-  if (!mounted || loading || !user) {
+  if (!mounted || loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-background">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto"></div>
-          <p className="mt-4 text-foreground">Loading...</p>
-        </div>
-      </div>
+    <Loader className="min-h-[40vh] flex items-center justify-center" videoClassName="size-32" label="Getting everything ready..." />
     )
   }
 
   return (
     <div className="min-h-screen bg-background">
       <FloatingNavbar />
-      <main className="pt-20">
+      <main className="pt-24 container mx-auto">
         {children}
       </main>
     </div>

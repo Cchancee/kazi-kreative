@@ -1,16 +1,20 @@
+'use client'
+
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import Link from 'next/link'
 import { AlertCircle } from 'lucide-react'
+import { useAuth } from '@/context/AuthContext'
 
-export const metadata = {
-  title: 'Unauthorized - SkillStream',
-  description: 'You do not have permission to access this page',
-}
 
 export default function UnauthorizedPage() {
+  const { user } = useAuth()
+  
+  const lk = user ? user.role : ''
+
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-background to-muted/20">
+    <div className="min-h-screen flex items-center justify-center p-4 bg-linear-to-br from-background to-muted/20">
       <Card className="max-w-md p-8 text-center space-y-6">
         <div className="flex justify-center">
           <div className="h-16 w-16 rounded-full bg-destructive/10 flex items-center justify-center">
@@ -33,13 +37,13 @@ export default function UnauthorizedPage() {
         </div>
 
         <div className="flex gap-3">
-          <Link href="/dashboard" className="flex-1">
-            <Button variant="outline" className="w-full bg-transparent">
+          <Link href={`/${lk}`} className="flex-1">
+            <Button variant="outline" className="w-full bg-transparent cursor-pointer">
               Go to Dashboard
             </Button>
           </Link>
-          <Link href="/" className="flex-1">
-            <Button className="w-full">
+          <Link href="/" className="flex-1  ">
+            <Button className="w-full cursor-pointer">
               Go Home
             </Button>
           </Link>

@@ -103,7 +103,7 @@ export function AchievementsBadges() {
             .map((achievement) => (
               <Card
                 key={achievement.id}
-                className={`p-4 text-center border-2 ${rarityBorders[achievement.rarity]} bg-gradient-to-br from-primary/5 to-secondary/5`}
+                className={`p-4 text-center border-2 ${rarityBorders[achievement.rarity]} bg-linear-to-br from-primary/5 to-secondary/5`}
               >
                 <div className="text-4xl mb-2">{achievement.icon}</div>
                 <h4 className="font-semibold text-sm">{achievement.title}</h4>
@@ -136,7 +136,7 @@ export function AchievementsBadges() {
       </div>
 
       {/* Stats */}
-      <Card className="p-6 bg-gradient-to-br from-primary/10 to-secondary/10">
+      <Card className="p-6 bg-linear-to-br from-primary/10 to-secondary/10">
         <div className="grid grid-cols-3 gap-4 text-center">
           <div>
             <p className="text-3xl font-bold text-primary">{unlockedCount}</p>

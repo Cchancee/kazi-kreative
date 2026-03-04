@@ -97,7 +97,7 @@ export function SkillsEndorsements() {
       </div>
 
       {/* Stats */}
-      <Card className="p-6 bg-gradient-to-br from-primary/10 to-secondary/10">
+      <Card className="p-6 bg-linear-to-br from-primary/10 to-secondary/10">
         <h4 className="font-bold mb-4">Endorsement Stats</h4>
         <div className="grid grid-cols-3 gap-4">
           <div>

@@ -14,14 +14,30 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 
+export interface DocumentRequirement {
+  name: string
+  type: string
+  optional: boolean
+}
+
+export interface UploadedFile {
+  fieldName: string
+  url: string
+  fileName: string
+  size: number
+  uploadedAt: Date
+}
+
 export interface Job {
   id: string
   recruiterId: string
   title: string
   description: string
+  category?: string
   company: string
   location: string
   jobType: 'full-time' | 'part-time' | 'contract' | 'remote'
+  skills?: string[]
   salary?: {
     min: number
     max: number
@@ -32,6 +48,8 @@ export interface Job {
   applicationDeadline?: Date
   status: 'open' | 'closed' | 'filled'
   applicants: string[] // Array of user IDs
+  requiredDocuments?: DocumentRequirement[]
+  embedding?: number[]
   createdAt: Date
   updatedAt: Date
 }
@@ -44,6 +62,7 @@ export interface JobApplication {
   userName: string
   coverLetter?: string
   resume?: string
+  uploadedFiles?: UploadedFile[]
   status: 'applied' | 'reviewing' | 'accepted' | 'rejected'
   appliedAt: Date
   reviewedAt?: Date
@@ -55,11 +74,37 @@ export async function createJob(
   jobData: Omit<Job, 'id' | 'createdAt' | 'updatedAt' | 'recruiterId' | 'applicants'>
 ): Promise<Job> {
   const jobRef = doc(collection(db, 'jobs'))
+
+   const textForEmbedding = `
+    ${jobData.title}
+    ${jobData.description}
+    Skills: ${jobData.skills?.join(", ")}
+    Category: ${jobData.category}
+  `
+
+  let embedding: number[] = []
+
+  try {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_ML_SERVICE_URL}/embed`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ text: textForEmbedding })
+    })
+
+    embedding = await response.json()
+
+  } catch (error) {
+    console.error("Embedding generation failed", error)
+  }
+  
   const job: Job = {
     ...jobData,
     id: jobRef.id,
     recruiterId,
     applicants: [],
+    embedding,
     createdAt: new Date(),
     updatedAt: new Date(),
   }
@@ -68,6 +113,7 @@ export async function createJob(
     ...job,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+    embedding
   })
 
   return job
@@ -83,15 +129,18 @@ export async function getJob(jobId: string): Promise<Job | null> {
     recruiterId: data.recruiterId,
     title: data.title,
     description: data.description,
+    category: data.category,
     company: data.company,
     location: data.location,
     jobType: data.jobType,
+    skills: data.skills || data.requiredSkills || [],
     salary: data.salary,
-    requiredSkills: data.requiredSkills,
+    requiredSkills: data.requiredSkills || data.skills || [],
     experience: data.experience,
     applicationDeadline: data.applicationDeadline?.toDate?.(),
     status: data.status,
     applicants: data.applicants || [],
+    requiredDocuments: data.requiredDocuments || [],
     createdAt: data.createdAt?.toDate() || new Date(),
     updatedAt: data.updatedAt?.toDate() || new Date(),
   }
@@ -128,15 +177,18 @@ export async function getJobs(filters?: {
       recruiterId: data.recruiterId,
       title: data.title,
       description: data.description,
+      category: data.category,
       company: data.company,
       location: data.location,
       jobType: data.jobType,
+      skills: data.skills || data.requiredSkills || [],
       salary: data.salary,
-      requiredSkills: data.requiredSkills,
+      requiredSkills: data.requiredSkills || data.skills || [],
       experience: data.experience,
       applicationDeadline: data.applicationDeadline?.toDate?.(),
       status: data.status,
       applicants: data.applicants || [],
+      requiredDocuments: data.requiredDocuments || [],
       createdAt: data.createdAt?.toDate() || new Date(),
       updatedAt: data.updatedAt?.toDate() || new Date(),
     }
@@ -195,6 +247,35 @@ export async function applyForJob(
   }
 
   return application
+}
+
+export async function getOpenJobs(): Promise<Job[]> {
+  const q = query(collection(db, 'jobs'), where('status', '==', 'open'))
+  const snapshot = await getDocs(q)
+
+  return snapshot.docs.map((doc) => {
+    const data = doc.data()
+    return {
+      id: doc.id,
+      recruiterId: data.recruiterId,
+      title: data.title,
+      description: data.description,
+      category: data.category,
+      company: data.company,
+      location: data.location,
+      jobType: data.jobType,
+      skills: data.skills || data.requiredSkills || [],
+      salary: data.salary,
+      requiredSkills: data.requiredSkills || data.skills || [],
+      experience: data.experience,
+      applicationDeadline: data.applicationDeadline?.toDate?.(),
+      status: data.status,
+      applicants: data.applicants || [],
+      requiredDocuments: data.requiredDocuments || [],
+      createdAt: data.createdAt?.toDate() || new Date(),
+      updatedAt: data.updatedAt?.toDate() || new Date(),
+    }
+  })
 }
 
 export async function getJobApplications(jobId: string): Promise<JobApplication[]> {

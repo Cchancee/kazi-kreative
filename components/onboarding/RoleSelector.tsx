@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { RoleRequestModal } from './RoleRequestModal'
 import { BookOpen, Briefcase, Users } from 'lucide-react'
 import { Loader2 } from 'lucide-react'
 
@@ -18,6 +19,8 @@ export function RoleSelector({ onComplete }: RoleSelectorProps) {
   const [selectedRole, setSelectedRole] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [showRoleRequestModal, setShowRoleRequestModal] = useState(false)
+  const [requestingRole, setRequestingRole] = useState<'trainer' | 'recruiter' | null>(null)
 
   const roles = [
     {
@@ -50,6 +53,15 @@ export function RoleSelector({ onComplete }: RoleSelectorProps) {
   ]
 
   const handleRoleSelect = async (roleId: string) => {
+    // For trainer/recruiter, show request modal instead of immediate role switch
+    if (roleId === 'trainer' || roleId === 'recruiter') {
+      setSelectedRole(roleId)
+      setRequestingRole(roleId as 'trainer' | 'recruiter')
+      setShowRoleRequestModal(true)
+      return
+    }
+
+    // For learner, proceed with immediate role switch
     setSelectedRole(roleId)
     setIsLoading(true)
     setError(null)
@@ -62,18 +74,36 @@ export function RoleSelector({ onComplete }: RoleSelectorProps) {
         if (onComplete) {
           onComplete()
         } else {
-          // Redirect to appropriate dashboard based on role
-          const dashboardMap: { [key: string]: string } = {
-            learner: '/learner',
-            trainer: '/trainer',
-            recruiter: '/recruiter',
-          }
-          router.push(dashboardMap[roleId] || '/')
+          // Redirect to learner dashboard
+          router.push('/learner')
         }
       }, 500)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to set role')
       setSelectedRole(null)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleModalSuccess = async () => {
+    // After role request submitted, grant learner role
+    setShowRoleRequestModal(false)
+    setIsLoading(true)
+    
+    try {
+      await switchRole('learner')
+      
+      // Redirect to learner dashboard
+      setTimeout(() => {
+        if (onComplete) {
+          onComplete()
+        } else {
+          router.push('/learner')
+        }
+      }, 500)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to complete setup')
     } finally {
       setIsLoading(false)
     }
@@ -146,6 +176,19 @@ export function RoleSelector({ onComplete }: RoleSelectorProps) {
           <p>You can change your role later in your account settings</p>
         </div>
       </div>
+
+      {requestingRole && (
+        <RoleRequestModal
+          isOpen={showRoleRequestModal}
+          role={requestingRole}
+          onClose={() => {
+            setShowRoleRequestModal(false)
+            setSelectedRole(null)
+            setRequestingRole(null)
+          }}
+          onSuccess={handleModalSuccess}
+        />
+      )}
     </div>
   )
 }

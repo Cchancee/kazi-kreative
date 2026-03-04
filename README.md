@@ -1,300 +1,147 @@
-# Kazi Kreative - E-Learning & Career Guidance Platform
+# Kazi Kreative
 
-A unified platform that combines interactive e-learning with professional career guidance, all in one place.
-
-## Deliverables
-
-**Demo video**: [video link](https://drive.google.com/file/d/1N5VfrQJZsLbvRHYH7b555tOH9uqoZe3R/view?usp=drive_link)
-
-**Github Repository**: [repo link](https://github.com/Cchancee/kazi-kreative)
+Kazi Kreative is a unified platform that combines interactive e-learning with professional career guidance, all in one place.
 
 
-## Features
 
-### E-Learning Side
-- **Interactive Course Learning**: Engaging lessons with videos, text content, and quizzes
-- **Tree Progression Visualization**: Visual progression through courses with chapter-based structure
-- **Gamification System**:
-  - XP Points: Earn experience points for completing lessons
-  - Level System: Progress through levels as you learn
-  - Streaks: Maintain daily learning streaks
-  - Badges & Achievements: Unlock badges for milestones
-  - Global Leaderboard: Compete with learners worldwide
-- **Course Variety**: Multiple subjects with structured learning paths
+## 1. Current Scope (Implemented)
 
-### Career Guidance Side
-- **Professional Profile**: Build your professional identity and portfolio
-- **Portfolio Builder**: Showcase completed courses and projects
-- **Skills Management**: List and endorse skills learned
-- **Job Recommendations**: Discover opportunities matching your skills
-- **Experience Timeline**: Track your learning and career journey
-- **Skill Endorsements**: Get endorsed by connections for credibility
+- Multi-role platform: Learner, Trainer, Recruiter, Admin.
+- Authentication and onboarding with Firebase Auth (signup, login, forgot password, role selection).
+- Learner workspace:
+  - Course discovery and enrollment.
+  - Structured course viewing (chapters, modules, lessons, exercises).
+  - Job browsing and job applications.
+  - Career readiness alerts powered by ML.
+- Trainer workspace:
+  - Course creation and management.
+  - AI-assisted course analysis (skills taught, suggested prerequisites, top career categories).
+  - Trainer messaging/inbox pages.
+- Recruiter workspace:
+  - Job posting and management.
+  - ML-assisted skill extraction from job descriptions.
+- Admin and registrar dashboards for user/role governance workflows.
+- Gamification features (XP, levels, streaks, badges, leaderboard, daily challenges).
+- Profile and portfolio building components for learner career visibility.
+- In-app messaging components and message widgets across dashboard views.
 
-### User Experience
-- **Theme Support**: Dark mode and light mode support
-- **Responsive Design**: Works seamlessly on desktop, tablet, and mobile
-- **Intuitive Navigation**: Easy switching between e-learning and career sections
-- **Real-time Updates**: Synchronized progress and achievements
+## 2. System Architecture
 
-## Tech Stack
+- Frontend: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS.
+- Data/Auth/Storage: Firebase (Auth, Firestore, Storage).
+- Media uploads: Cloudinary.
+- ML service: FastAPI + scikit-learn artifacts (`ml/main.py`).
+- Embeddings endpoint in Next API: `app/api/embed/route.ts` (Hugging Face inference).
 
-### Frontend
-- **Framework**: Next.js 16 (App Router)
-- **UI Framework**: React 19.2
-- **Styling**: Tailwind CSS v4
-- **Component Library**: shadcn/ui
-- **Theme**: next-themes with Tailwind CSS
+## 3. Deployment / Package Links
 
-### Backend & Database
-- **Backend**: Firebase Functions (TypeScript)
-- **Database**: Firebase Firestore (Real-time Database)
-- **Authentication**: Firebase Auth (Email/Password)
-- **Storage**: Firebase Storage (for course materials and user information)
+- Frontend (Web App): [https://kazi-kreative.onrender.com/](https://kazi-kreative.onrender.com/)
+- ML API (deployed): [https://kazi-ml.onrender.com](https://kazi-ml.onrender.com)
 
-### Deployment
-- **Frontend**: Vercel
-- **Backend**: Firebase Functions
-- **Database**: Firebase Firestore
 
-## Getting Started
 
-### Prerequisites
-- Node.js 18+ and npm/yarn
-- Firebase Account with a new project
+## 4. Prerequisites
 
-### 1. Clone the Repository
+- Node.js 20+
+- npm 10+
+- Python 3.10+
+- Firebase project
+- Cloudinary account
+- Hugging Face API token (only needed for embedding-related endpoints)
+
+## 5. Step-by-Step Setup and Run
+
+### 5.1 Clone and install the Next.js app
 
 ```bash
-git clone <repository-url>
+git clone git@github.com:24chance/kazi-kreative.git
 cd kazi-kreative
-```
-
-### 2. Install Dependencies
-
-```bash
 npm install
 ```
 
-### 3. Firebase Setup
+### 5.2 Configure environment variables (root `.env.local`)
 
-1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Create a new project or select an existing one
-3. Enable the following services:
-   - **Authentication**: Enable Email/Password authentication
-   - **Firestore Database**: Create a database in production mode
-   - **Storage**: Enable Cloud Storage
-   - **Functions**: Enable Cloud Functions (for backend logic)
-
-4. Get your Firebase configuration:
-   - Go to Project Settings → Your apps → Web app
-   - Copy the configuration values
-
-### 4. Configure Environment Variables
-
-Create a `.env.local` file in the root directory with your Firebase credentials:
+Create a file named `.env.local` in the project root:
 
 ```env
-NEXT_PUBLIC_FIREBASE_API_KEY=your_api_key
-NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-NEXT_PUBLIC_FIREBASE_PROJECT_ID=your_project_id
-NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=your_project.appspot.com
-NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-NEXT_PUBLIC_FIREBASE_APP_ID=your_app_id
+# Firebase client configuration
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+
+# Cloudinary
+NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=
+NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=
+CLOUDINARY_CLOUD_NAME=
+CLOUDINARY_API_KEY=
+CLOUDINARY_API_SECRET=
+
+# ML service wiring
+# Internal server-to-server proxy target
+ML_SERVICE_URL=http://localhost:8000
+# Frontend target (recommended local setting)
+NEXT_PUBLIC_ML_SERVICE_URL=http://localhost:3000/api
+
+# Hugging Face token for /api/embed
+HF_API_KEY=
 ```
 
-### 5. Setup Firestore Collections
-
-Run the setup script to initialize Firestore collections:
+### 5.3 Start the Python ML service
 
 ```bash
-npm run setup:firebase
+cd ml
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Or manually create these collections in Firebase Console:
-- `users` - User profiles and progress
-- `courses` - Course catalog
-- `enrollments` - User course enrollments
-- `lessons` - Course lessons and content
-- `achievements` - Badge definitions
-- `userAchievements` - User unlocked badges
-- `portfolio` - User portfolio items
-- `skills` - User skills
-- `endorsements` - Skill endorsements
-- `jobListings` - Available job opportunities
+ML service will run on: `http://localhost:8000`
 
-### 6. Run Development Server
+### 5.4 Start the Next.js app 
 
 ```bash
+cd kazi-kreative
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to view the application.
+Web app will run on: `http://localhost:3000`
 
-## Authentication Flow
+### 5.5 Quick verification
 
-The app uses Firebase Authentication with email/password:
+- Open `http://localhost:3000` for the web app.
+- Open `http://localhost:8000/docs` for FastAPI docs.
+- Open `http://localhost:8000/health` for ML health status.
 
-1. New users sign up with email and password
-2. Existing users log in with credentials
-3. Authentication state is managed via AuthContext
-4. Protected routes redirect unauthenticated users to login
-5. User data is synced with Firestore
+## 6. ML Endpoints in `ml/main.py`
 
-## Database Schema
+- `GET /health`
+- `POST /readiness/all`
+- `POST /readiness/for-category`
+- `POST /readiness/missing-skills`
+- `POST /skills/extract`
+- `POST /courses/analyze`
 
-### Users Collection
-```typescript
-{
-  uid: string              // Firebase UID
-  email: string
-  fullName: string
-  headline: string
-  bio: string
-  avatar: string          // URL to profile image
-  xp: number              // Total XP earned
-  level: number           // Current level
-  streak: number          // Current learning streak
-  lastActiveDate: string
-  createdAt: Timestamp
-  updatedAt: Timestamp
-}
-```
 
-### Courses Collection
-```typescript
-{
-  id: string
-  title: string
-  description: string
-  category: string
-  level: 'beginner' | 'intermediate' | 'advanced'
-  duration: number        // in hours
-  image: string          // Course thumbnail
-  chapters: Chapter[]
-}
-```
-
-### Enrollments Collection
-```typescript
-{
-  userId: string
-  courseId: string
-  enrolledAt: Timestamp
-  progress: number       // 0-100
-  status: 'active' | 'completed' | 'paused'
-  completedAt?: Timestamp
-}
-```
-
-## Features Implementation
-
-### Gamification
-- **XP System**: Award XP for completing lessons, quizzes, and projects
-- **Leveling**: Auto-calculate level based on total XP
-- **Streaks**: Track consecutive days of learning activity
-- **Badges**: Unlock achievements for specific milestones
-- **Leaderboard**: Real-time ranking based on XP and engagement
-
-### Portfolio
-- **Course Display**: Show completed courses with certificates
-- **Projects**: Showcase course projects and work samples
-- **Timeline**: Visual progression of learning journey
-- **Public Sharing**: Share portfolio link with potential employers
-
-### Skill Endorsements
-- **Skill Management**: Add and manage professional skills
-- **Endorsements**: Receive endorsements from connections
-- **Visibility**: Display top endorsed skills on profile
-
-## Customization
-
-### Color Scheme
-The app uses a green (#1B7F5E) and orange (#FF9500) color scheme as the primary colors:
-
-```css
-:root {
-  --primary: oklch(0.42 0.125 161.36);    /* Green */
-  --secondary: oklch(0.63 0.215 31.28);   /* Orange */
-}
-```
-
-### Courses & Content
-Add courses by creating documents in the `courses` collection with the structure defined in the Database Schema section.
-
-## Development
-
-### Available Scripts
+## 7. Scripts
 
 ```bash
-# Development server
-npm run dev
-
-# Build for production
-npm run build
-
-# Start production server
-npm start
-
-# Run linting
-npm run lint
-
-# Setup Firebase locally
-npm run setup:firebase
+npm run dev     # Start Next.js in development
+npm run build   # Production build
+npm run start   # Run production server
+npm run lint    # Lint codebase
 ```
 
-## API Integration
+## 8. Repository Structure (Relevant)
 
-The app integrates with Firebase services:
-- **Authentication API**: User registration and login
-- **Firestore API**: Real-time database operations
-- **Storage API**: File uploads for profiles and course materials
-- **Cloud Functions**: Server-side logic for complex operations
-
-## Security Considerations
-
-- All environment variables are stored securely
-- Firestore security rules restrict access to user's own data
-- Authentication is required for most features
-- Sensitive operations are protected with server-side validation
-- CORS headers are configured for secure requests
-
-## Performance Optimization
-
-- Image optimization with Next.js Image component
-- Code splitting and lazy loading
-- CSS-in-JS with Tailwind for minimal bundle
-- Server-side rendering for faster initial load
-- Firestore caching and indexing
-
-## Troubleshooting
-
-### Firebase Connection Issues
-- Ensure all environment variables are correctly set
-- Check Firebase project is active and services are enabled
-- Verify Firestore security rules allow access
-
-### Authentication Errors
-- Clear browser cookies and local storage
-- Check email/password are correct
-- Ensure user account exists in Firebase
-
-### Course Loading Issues
-- Verify courses collection exists in Firestore
-- Check course documents have required fields
-- Ensure user has enrollment document for course
-
-
-## Roadmap
-
-- [ ] Video streaming integration
-- [ ] Real-time multiplayer quizzes
-- [ ] AI-powered course recommendations
-- [ ] Certificate generation and verification
-- [ ] Integration with LinkedIn
-- [ ] Mobile app (React Native)
-- [ ] Advanced analytics dashboard
-- [ ] Peer learning communities
-
----
-
-**Kazi Kreative** - Learn, Grow, and Build Your Future 
+```text
+app/            Next.js routes and API routes
+components/     UI and feature components
+lib/            Firebase and service-layer utilities
+ml/             FastAPI ML service + model artifacts
+public/         Static assets
+```

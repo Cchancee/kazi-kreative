@@ -34,7 +34,7 @@ export function useUserStats() {
     const fetchStats = async () => {
       try {
         setLoading(true)
-        const userData = await userService.getUser(user.uid)
+        const userData = await userService.getUser(user.id)
 
         if (userData) {
           setStats({
@@ -83,7 +83,7 @@ export function useUserStats() {
     if (!user || !stats) return
 
     try {
-      const result = await gamificationService.addXP(user.uid, amount)
+      const result = await gamificationService.addXP(user.id, amount)
       setStats((prev) =>
         prev
           ? {
@@ -104,7 +104,7 @@ export function useUserStats() {
     if (!user) return
 
     try {
-      const newStreak = await gamificationService.updateStreak(user.uid)
+      const newStreak = await gamificationService.updateStreak(user.id)
       setStats((prev) =>
         prev
           ? {

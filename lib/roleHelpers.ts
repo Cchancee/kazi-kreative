@@ -1,14 +1,14 @@
 import { UserRole } from '@/types'
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  superadmin: 'Superadmin',
+  admin: 'Admin',
   trainer: 'Trainer',
   learner: 'Learner',
   recruiter: 'Job Lister',
 }
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
-  superadmin: 'System administrator with full access',
+  admin: 'System administrator with full access',
   trainer: 'Creates and manages courses',
   learner: 'Takes courses and builds skills',
   recruiter: 'Posts jobs and finds talent',

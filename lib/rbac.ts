@@ -123,7 +123,7 @@ export function canAccessRoute(role: UserRole, route: string): boolean {
     '/dashboard': ['learner', 'trainer', 'recruiter', 'admin'],
     '/dashboard/trainer': ['trainer', 'admin'],
     '/dashboard/recruiter': ['recruiter', 'admin'],
-    '/dashboard/superadmin': ['admin'],
+    '/dashboard/admin': ['admin'],
     '/courses': ['learner', 'trainer', 'admin'],
     '/courses/create': ['trainer', 'admin'],
     '/jobs': ['recruiter', 'learner', 'admin'],
@@ -158,7 +158,7 @@ export function getAccessibleRoutes(role: UserRole): string[] {
     case 'admin':
       return [
         ...allRoutes,
-        '/dashboard/superadmin',
+        '/dashboard/admin',
         '/courses/create',
         '/jobs/create',
         '/admin/users',
@@ -180,7 +180,7 @@ export function getDefaultDashboardPath(role: UserRole): string {
     case 'recruiter':
       return '/dashboard/recruiter'
     case 'admin':
-      return '/dashboard/superadmin'
+      return '/dashboard/admin'
     case 'learner':
     default:
       return '/dashboard'

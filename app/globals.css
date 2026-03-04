@@ -6,6 +6,7 @@
 :root {
   --background: oklch(0.99 0.001 0);
   --foreground: oklch(0.14 0.02 0);
+  --text: oklch(0.14 0.02 0);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.14 0.02 0);
   --popover: oklch(1 0 0);
@@ -16,7 +17,7 @@
   --secondary-foreground: oklch(1 0 0);
   --muted: oklch(0.89 0.01 0);
   --muted-foreground: oklch(0.48 0.02 0);
-  --accent: oklch(0.63 0.215 31.28);
+  --accent: #f57c30;
   --accent-foreground: oklch(1 0 0);
   --destructive: oklch(0.61 0.2 27.01);
   --destructive-foreground: oklch(1 0 0);
@@ -40,11 +41,12 @@
 }
 
 .dark {
-  --background: oklch(0.12 0.02 0);
+  --background: #010906;
   --foreground: oklch(0.95 0.005 0);
-  --card: oklch(0.16 0.02 0);
+  --text: oklch(0.95 0.005 0);
+  --card: oklch(15.653% 0.0256 170.948 / 0.76);
   --card-foreground: oklch(0.95 0.005 0);
-  --popover: oklch(0.16 0.02 0);
+  --popover: oklch(15.653% 0.0256 170.948);
   --popover-foreground: oklch(0.95 0.005 0);
   --primary: oklch(0.52 0.125 161.36);
   --primary-foreground: oklch(0.12 0.02 0);
@@ -78,6 +80,8 @@
   --font-poppins: 'Poppins', 'Poppins Fallback';
   --font-dyna: 'Dynapuff', 'DynaPuff Fallback';
   --font-fredoka: 'Fredoka', 'Fredoka Fallback';
+  --font-nunito: 'Nunito', 'Nunito Fallback';
+  --font-baloo: 'Baloo 2', 'Baloo 2 Fallback';
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -125,3 +129,96 @@
   }
 }
 
+button {
+  cursor: pointer;
+}
+
+.animate-bounce-slow {
+  animation: bounce 3s infinite;
+}
+
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+}
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-20px);
+  }
+}
+
+.hover-lift {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.hover-lift:hover {
+  transform: translateY(-8px);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.12);
+}
+
+@layer utilities {
+  /* Marquee / ticker */
+  @keyframes landing-marquee {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-50%); }
+  }
+  .marquee-track {
+    animation: landing-marquee 35s linear infinite;
+    will-change: transform;
+  }
+}
+
+/* Organic blob morphing */
+@keyframes blob {
+  0%,100% { border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
+  25%      { border-radius: 30% 60% 70% 40% / 50% 60% 30% 60%; }
+  50%      { border-radius: 50% 50% 30% 70% / 40% 60% 60% 40%; }
+  75%      { border-radius: 40% 60% 50% 50% / 60% 30% 50% 60%; }
+}
+.animate-blob {
+  animation: blob 12s ease-in-out infinite;
+  will-change: border-radius;
+}
+.animate-blob-delay-1 { animation-delay: -4s; }
+.animate-blob-delay-2 { animation-delay: -8s; }
+
+/* Slow rotation for decorative rings */
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.animate-spin-slow         { animation: spin-slow 22s linear infinite; }
+.animate-spin-slow-reverse { animation: spin-slow 28s linear infinite reverse; }
+
+/* Shimmer / gradient sweep */
+@keyframes shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+.animate-shimmer {
+  background-size: 200% auto;
+  animation: shimmer 4s linear infinite;
+}
+
+/* Subtle pulse ring for badges */
+@keyframes ping-slow {
+  0%    { transform: scale(1);   opacity: 0.8; }
+  80%,100% { transform: scale(1.6); opacity: 0; }
+}
+.animate-ping-slow {
+  animation: ping-slow 2.5s cubic-bezier(0,0,0.2,1) infinite;
+}
+
+/* Fade-in-up utility driven by JS via inline style */
+.fade-up-ready {
+  opacity: 0;
+  transform: translateY(28px);
+}
+.fade-up-visible {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.65s ease, transform 0.65s ease;
+}

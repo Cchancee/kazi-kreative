@@ -10,11 +10,16 @@ import {
   createUserWithEmailAndPassword,
   setPersistence,
   browserSessionPersistence,
+  sendPasswordResetEmail,
   type User as FirebaseUser,
 } from 'firebase/auth'
 import { auth, db } from '@/lib/firebase'
 import { User } from '@/types'
 import { doc, serverTimestamp, setDoc, getDoc, updateDoc } from "firebase/firestore"
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth"
+import { sanitizeSkills } from '@/lib/skillUtils'
+
+const provider = new GoogleAuthProvider()
 
 interface AuthContextType {
   user: User | null
@@ -25,6 +30,8 @@ interface AuthContextType {
   signUp: (email: string, password: string, displayName: string) => Promise<void>
   logout: () => Promise<void>
   switchRole: (role: string) => Promise<void>
+  loginWithGoogle: () => Promise<void>
+  resetPassword: (email: string) => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -48,16 +55,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         try {
           const userDocRef = doc(db, 'users', firebaseUser.uid)
           const userDoc = await getDoc(userDocRef)
-          
+
           if (userDoc.exists()) {
             const userData = userDoc.data()
             const role = userData.role || 'learner'
+            const normalizedSkills = sanitizeSkills(userData.skills)
+
+            if (!Array.isArray(userData.skills) || normalizedSkills.length !== userData.skills.length) {
+              try {
+                await updateDoc(userDocRef, {
+                  skills: normalizedSkills,
+                  updatedAt: serverTimestamp(),
+                })
+              } catch (skillsSyncError) {
+                console.warn('Could not normalize user skills on login:', skillsSyncError)
+              }
+            }
             
             setUser({
               id: firebaseUser.uid,
               email: firebaseUser.email || '',
               displayName: firebaseUser.displayName || userData.displayName || 'User',
               avatar: userData.avatar || undefined,
+              skills: normalizedSkills,
               role,
               createdAt: userData.createdAt?.toDate ? userData.createdAt.toDate() : new Date(),
               updatedAt: userData.updatedAt?.toDate ? userData.updatedAt.toDate() : new Date(),
@@ -70,6 +90,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               email: firebaseUser.email || '',
               displayName: firebaseUser.displayName || 'User',
               avatar: firebaseUser.photoURL || undefined,
+              skills: [],
               role: 'learner',
               createdAt: new Date(firebaseUser.metadata.creationTime || ''),
               updatedAt: new Date(),
@@ -83,6 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email: firebaseUser.email || '',
             displayName: firebaseUser.displayName || 'User',
             avatar: firebaseUser.photoURL || undefined,
+            skills: [],
             role: 'learner',
             createdAt: new Date(firebaseUser.metadata.creationTime || ''),
             updatedAt: new Date(),
@@ -130,6 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             email,
             displayName,
             avatar: null,
+            skills: [],
             role: null, // Role will be set during onboarding
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
@@ -142,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           id: result.user.uid,
           email: result.user.email || '',
           displayName: displayName,
+          skills: [],
           role: "",
           createdAt: new Date(),
           updatedAt: new Date(),
@@ -156,6 +180,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       throw new Error(message)
+    }
+  }
+
+  const loginWithGoogle = async() => {
+    const result = await signInWithPopup(auth, provider)
+    const firebaseUser = result.user
+
+    const userRef = doc(db, "users", firebaseUser.uid)
+    const userSnap = await getDoc(userRef)
+
+    // create Firestore user if first login
+    if (!userSnap.exists()) {
+      await setDoc(userRef, {
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName,
+        avatar: firebaseUser.photoURL,
+        skills: [],
+        role: "learner", // IMPORTANT
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+    } else {
+      const normalizedSkills = sanitizeSkills(userSnap.data().skills)
+      await updateDoc(userRef, {
+        lastLogin: new Date(),
+        ...(Array.isArray(userSnap.data().skills) ? {} : { skills: normalizedSkills }),
+      })
     }
   }
 
@@ -181,8 +232,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  const resetPassword = async (email: string) => {
+    try {
+      await sendPasswordResetEmail(auth, email)
+    } catch (error: any) {
+      let message = "Something went wrong"
+
+      if (error.code === "auth/user-not-found") {
+        message = "No account found with this email address"
+      }
+      if (error.code === "auth/too-many-requests") {
+        message = "Too many requests. Please try again later."
+      }
+      if (error.code === "auth/invalid-email") {
+        message = "Invalid email address"
+      }
+
+      throw new Error(message)
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ user, firebaseUser, loading, isNewUser, signIn, signUp, logout, switchRole }}>
+    <AuthContext.Provider value={{ user, firebaseUser, loading, isNewUser, signIn, signUp, logout, switchRole, loginWithGoogle, resetPassword }}>
       {children}
     </AuthContext.Provider>
   )

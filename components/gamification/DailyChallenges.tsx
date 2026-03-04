@@ -66,7 +66,7 @@ export function DailyChallenges() {
       </div>
 
       {/* Daily Streak */}
-      <Card className="p-6 bg-gradient-to-r from-secondary/10 to-orange-500/10 border-secondary/20">
+      <Card className="p-6 bg-linear-to-r from-secondary/10 to-orange-500/10 border-secondary/20">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-muted-foreground">Current Streak</p>

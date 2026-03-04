@@ -103,7 +103,7 @@ export function Leaderboard() {
                 </span>
                 <Avatar className="w-10 h-10">
                   <AvatarImage src={entry.avatar || "/placeholder.svg"} />
-                  <AvatarFallback className="bg-gradient-to-br from-primary to-secondary text-white">
+                  <AvatarFallback className="bg-linear-to-br from-primary to-secondary text-white">
                     {entry.initials}
                   </AvatarFallback>
                 </Avatar>
@@ -131,7 +131,7 @@ export function Leaderboard() {
                 </span>
                 <Avatar className="w-10 h-10">
                   <AvatarImage src={entry.avatar || "/placeholder.svg"} />
-                  <AvatarFallback className="bg-gradient-to-br from-primary to-secondary text-white">
+                  <AvatarFallback className="bg-linear-to-br from-primary to-secondary text-white">
                     {entry.initials}
                   </AvatarFallback>
                 </Avatar>
@@ -157,7 +157,7 @@ export function Leaderboard() {
                 <span className="font-bold text-lg w-8 text-center">{idx + 1}</span>
                 <Avatar className="w-10 h-10">
                   <AvatarImage src={entry.avatar || "/placeholder.svg"} />
-                  <AvatarFallback className="bg-gradient-to-br from-primary to-secondary text-white">
+                  <AvatarFallback className="bg-linear-to-br from-primary to-secondary text-white">
                     {entry.initials}
                   </AvatarFallback>
                 </Avatar>

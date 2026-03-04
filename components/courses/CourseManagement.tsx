@@ -48,7 +48,7 @@ type CourseFormValues = z.infer<typeof courseSchema>
 
 export function CourseManagement() {
   const { user } = useAuth()
-  const [courses, setCourses] = useState<Course[]>([])
+  const [courses, setCourses] = useState<Partial<Course>[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingCourse, setEditingCourse] = useState<Course | null>(null)
@@ -116,7 +116,7 @@ export function CourseManagement() {
   const handleDelete = async (courseId: string) => {
     if (confirm('Are you sure you want to delete this course?')) {
       try {
-        await deleteCourse(courseId)
+        await deleteCourse(courseId, user!.role)
         await loadCourses()
       } catch (error) {
         console.error('Failed to delete course:', error)
@@ -337,7 +337,7 @@ export function CourseManagement() {
                   <Button
                     size="sm"
                     variant="destructive"
-                    onClick={() => handleDelete(course.id)}
+                    onClick={() => handleDelete(course.id!)}
                     className="flex-1 gap-2"
                   >
                     <Trash2 className="h-4 w-4" />

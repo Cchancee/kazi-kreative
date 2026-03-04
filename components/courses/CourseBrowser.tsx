@@ -21,8 +21,8 @@ interface CourseBrowserProps {
 }
 
 export function CourseBrowser({ onEnroll }: CourseBrowserProps) {
-  const [courses, setCourses] = useState<Course[]>([])
-  const [filteredCourses, setFilteredCourses] = useState<Course[]>([])
+  const [courses, setCourses] = useState<Partial<Course>[]>([])
+  const [filteredCourses, setFilteredCourses] = useState<Partial<Course>[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string>('all')
@@ -46,7 +46,8 @@ export function CourseBrowser({ onEnroll }: CourseBrowserProps) {
       // Extract unique categories
       const uniqueCategories = Array.from(
         new Set(allCourses.map((c) => c.category))
-      ).sort()
+      ).filter((c): c is string => Boolean(c)).sort()
+  
       setCategories(uniqueCategories)
     } catch (error) {
       console.error('Failed to load courses:', error)
@@ -61,8 +62,8 @@ export function CourseBrowser({ onEnroll }: CourseBrowserProps) {
     if (searchTerm) {
       filtered = filtered.filter(
         (course) =>
-          course.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          course.description.toLowerCase().includes(searchTerm.toLowerCase())
+          course.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          course.description?.toLowerCase().includes(searchTerm.toLowerCase())
       )
     }
 
@@ -188,7 +189,7 @@ export function CourseBrowser({ onEnroll }: CourseBrowserProps) {
                     </Button>
                   </Link>
                   <Button
-                    onClick={() => onEnroll?.(course.id)}
+                    onClick={() => onEnroll?.(course.id!)}
                     className="flex-1"
                   >
                     Enroll

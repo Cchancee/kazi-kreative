@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { User, UserRole } from '@/types'
+import { User } from '@/types'
 import { ROLE_LABELS } from '@/lib/roleHelpers'
 import { Search, Shield } from 'lucide-react'
 import {
@@ -62,39 +62,20 @@ export function UserManagement() {
     }
   }
 
-  const updateUserRole = async (userId: string, updatedRoles: UserRole[], primaryRole: UserRole) => {
+  const updateUserRole = async (userId: string, updatedRole: string) => {
     try {
       await updateDoc(doc(db, 'users', userId), {
-        roles: updatedRoles,
-        primaryRole: primaryRole,
+        role: updatedRole,
       })
       setUsers(
         users.map((user) =>
-          user.id === userId ? { ...user, roles: updatedRoles, primaryRole } : user
+          user.id === userId ? { ...user, role: updatedRole } : user
         )
       )
       setOpenDialog(false)
     } catch (error) {
       console.error('Error updating user:', error)
     }
-  }
-
-  const toggleRole = (role: UserRole) => {
-    if (!selectedUser) return
-    const updatedRoles = selectedUser.roles.includes(role)
-      ? selectedUser.roles.filter((r) => r !== role)
-      : [...selectedUser.roles, role]
-    
-    // Ensure primary role is in roles array
-    const primaryRole = updatedRoles.includes(selectedUser.primaryRole)
-      ? selectedUser.primaryRole
-      : updatedRoles[0] || 'learner'
-
-    setSelectedUser({
-      ...selectedUser,
-      roles: updatedRoles,
-      primaryRole,
-    })
   }
 
   if (loading) {
@@ -155,16 +136,14 @@ export function UserManagement() {
                       <TableCell>{user.email}</TableCell>
                       <TableCell>
                         <Badge variant="outline" className="capitalize">
-                          {ROLE_LABELS[user.primaryRole]}
+                          {user.role}
                         </Badge>
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-1 flex-wrap">
-                          {user.roles.map((role) => (
-                            <Badge key={role} className="capitalize">
-                              {ROLE_LABELS[role]}
+                            <Badge key={user.role} className="capitalize">
+                              {user.role}
                             </Badge>
-                          ))}
                         </div>
                       </TableCell>
                       <TableCell>
@@ -189,13 +168,12 @@ export function UserManagement() {
                               </DialogHeader>
                               <div className="space-y-4">
                                 <div className="space-y-3">
-                                  {(['superadmin', 'trainer', 'learner', 'recruiter'] as UserRole[]).map((role) => (
+                                  {(['admin', 'trainer', 'learner', 'recruiter']).map((role) => (
                                     <div key={role} className="flex items-center space-x-3">
                                       <Checkbox
                                         id={role}
-                                        checked={selectedUser.roles.includes(role)}
-                                        onCheckedChange={() => toggleRole(role)}
-                                        disabled={role === 'superadmin'}
+                                        checked={selectedUser.role.includes(role)}
+                                        disabled={role === 'admin'}
                                       />
                                       <label
                                         htmlFor={role}
@@ -210,16 +188,16 @@ export function UserManagement() {
                                 <div className="space-y-2">
                                   <label className="text-sm font-medium">Primary Role</label>
                                   <select
-                                    value={selectedUser.primaryRole}
+                                    value={selectedUser.role}
                                     onChange={(e) =>
                                       setSelectedUser({
                                         ...selectedUser,
-                                        primaryRole: e.target.value as UserRole,
+                                        role: e.target.value,
                                       })
                                     }
                                     className="w-full px-3 py-2 border rounded-md bg-background"
                                   >
-                                    {selectedUser.roles.map((role) => (
+                                    {(['admin', 'trainer', 'learner', 'recruiter']).map((role) => (
                                       <option key={role} value={role} className="capitalize">
                                         {ROLE_LABELS[role]}
                                       </option>
@@ -229,7 +207,7 @@ export function UserManagement() {
 
                                 <Button
                                   onClick={() =>
-                                    updateUserRole(user.id, selectedUser.roles, selectedUser.primaryRole)
+                                    updateUserRole(user.id, selectedUser.role)
                                   }
                                   className="w-full"
                                 >

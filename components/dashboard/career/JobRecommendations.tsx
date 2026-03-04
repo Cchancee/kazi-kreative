@@ -151,7 +151,7 @@ export function JobRecommendations() {
       </div>
 
       {/* More Opportunities */}
-      <Card className="p-6 text-center bg-gradient-to-br from-primary/10 to-secondary/10">
+      <Card className="p-6 text-center bg-linear-to-br from-primary/10 to-secondary/10">
         <p className="text-muted-foreground mb-4">
           Complete more courses to unlock additional job opportunities
         </p>

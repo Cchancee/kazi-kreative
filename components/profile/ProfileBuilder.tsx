@@ -50,12 +50,12 @@ export function ProfileBuilder({ onProfileUpdate }: ProfileBuilderProps) {
   return (
     <div className="space-y-6">
       {/* Profile Header */}
-      <Card className="p-6 bg-gradient-to-r from-primary/10 to-secondary/10">
+      <Card className="p-6 bg-linear-to-r from-primary/10 to-secondary/10">
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-4 flex-1">
             <Avatar className="w-24 h-24">
               <AvatarImage src={profile.avatar || "/placeholder.svg"} />
-              <AvatarFallback className="bg-gradient-to-br from-primary to-secondary text-white text-xl">
+              <AvatarFallback className="bg-linear-to-br from-primary to-secondary text-white text-xl">
                 {profile.fullName.split(' ').map((n) => n[0]).join('')}
               </AvatarFallback>
             </Avatar>

@@ -12,7 +12,7 @@ import {
   QueryConstraint,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
-import { Course, Chapter, Lesson, UserProgress } from '@/types'
+import { Course, Chapter, Lesson, UserProgress, Module, Exercise, LessonContent } from '@/types'
 
 // Course management
 export async function createCourse(
@@ -37,7 +37,7 @@ export async function createCourse(
   return course
 }
 
-export async function getCourse(courseId: string): Promise<Course | null> {
+export async function getCourse(courseId: string): Promise<Partial<Course> | null> {
   const courseDoc = await getDoc(doc(db, 'courses', courseId))
   if (!courseDoc.exists()) return null
 
@@ -58,7 +58,7 @@ export async function getAllCourses(filters?: {
   category?: string
   difficulty?: string
   trainerId?: string
-}): Promise<Course[]> {
+}): Promise<Partial<Course>[]> {
   const constraints: QueryConstraint[] = []
 
   if (filters?.category) {
@@ -99,9 +99,23 @@ export async function updateCourse(
   })
 }
 
-export async function deleteCourse(courseId: string): Promise<void> {
-  await deleteDoc(doc(db, 'courses', courseId))
-}
+// Delete a course (only if in draft)
+  export async function deleteCourse(courseId: string, role?: string): Promise<void> {
+    const courseRef = doc(db, 'courses', courseId)
+    const courseDoc = await getDoc(courseRef)
+
+    if (!courseDoc.exists()) {
+      throw new Error('Course not found')
+    }
+
+    const data = courseDoc.data()
+
+    if (data.status !== 'draft' || (role !== 'learner' && role !== 'trainer')) {
+      throw new Error('Can only delete courses in draft status')
+    }
+
+    await deleteDoc(courseRef)
+  }
 
 // Chapter management
 export async function createChapter(
@@ -136,6 +150,8 @@ export async function getChapters(courseId: string): Promise<Chapter[]> {
       title: data.title,
       description: data.description,
       order: data.order,
+      locked: data.locked,
+      completed: data.completed,
       createdAt: data.createdAt?.toDate() || new Date(),
     }
   })
@@ -227,4 +243,196 @@ export async function getUserProgress(
       lastAccessedAt: data.lastAccessedAt?.toDate() || new Date(),
     }
   })
+}
+
+// Module management
+export async function createModule(
+  chapterId: string,
+  moduleData: Omit<Module, 'id' | 'createdAt' | 'updatedAt'>
+): Promise<Module> {
+  const moduleRef = doc(collection(db, 'modules'))
+  const module: Module = {
+    ...moduleData,
+    id: moduleRef.id,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    exercises: moduleData.exercises || [],
+  }
+
+  await setDoc(moduleRef, {
+    ...module,
+    chapterId,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  })
+
+  return module
+}
+
+export async function updateModule(
+  moduleId: string,
+  updates: Partial<Omit<Module, 'id' | 'createdAt'>>
+): Promise<void> {
+  await updateDoc(doc(db, 'modules', moduleId), {
+    ...updates,
+    updatedAt: serverTimestamp(),
+  })
+}
+
+export async function deleteModule(moduleId: string): Promise<void> {
+  await deleteDoc(doc(db, 'modules', moduleId))
+}
+
+export async function getModulesByChapter(chapterId: string): Promise<Module[]> {
+  const q = query(collection(db, 'modules'), where('chapterId', '==', chapterId))
+  const snapshot = await getDocs(q)
+
+  return snapshot.docs
+    .map((doc) => {
+      const data = doc.data()
+      return {
+        id: doc.id,
+        chapterId: data.chapterId,
+        title: data.title,
+        description: data.description,
+        order: data.order,
+        contents: data.contents || [],
+        exercises: data.exercises || [],
+        createdAt: data.createdAt?.toDate() || new Date(),
+        updatedAt: data.updatedAt?.toDate() || new Date(),
+      } as Module
+    })
+    .sort((a, b) => a.order - b.order)
+}
+
+export async function getModule(moduleId: string): Promise<Module | null> {
+  const moduleDoc = await getDoc(doc(db, 'modules', moduleId))
+  if (!moduleDoc.exists()) return null
+
+  const data = moduleDoc.data()
+  return {
+    id: moduleDoc.id,
+    chapterId: data.chapterId,
+    title: data.title,
+    description: data.description,
+    order: data.order,
+    contents: data.contents || [],
+    exercises: data.exercises || [],
+    createdAt: data.createdAt?.toDate() || new Date(),
+    updatedAt: data.updatedAt?.toDate() || new Date(),
+  }
+}
+
+// Exercise management
+export async function createExercise(
+  moduleId: string,
+  exerciseData: Omit<Exercise, 'id' | 'createdAt'>
+): Promise<Exercise> {
+  const exerciseRef = doc(collection(db, 'exercises'))
+  const exercise: Exercise = {
+    ...exerciseData,
+    id: exerciseRef.id,
+    createdAt: new Date(),
+  }
+
+  await setDoc(exerciseRef, {
+    ...exercise,
+    moduleId,
+    createdAt: serverTimestamp(),
+  })
+
+  return exercise
+}
+
+export async function getExercisesByModule(moduleId: string): Promise<Exercise[]> {
+  const q = query(collection(db, 'exercises'), where('moduleId', '==', moduleId))
+  const snapshot = await getDocs(q)
+
+  return snapshot.docs
+    .map((doc) => {
+      const data = doc.data()
+      return {
+        id: doc.id,
+        moduleId: data.moduleId,
+        title: data.title,
+        description: data.description,
+        content: data.content,
+        order: data.order,
+        createdAt: data.createdAt?.toDate() || new Date(),
+      } as Exercise
+    })
+    .sort((a, b) => a.order - b.order)
+}
+
+// Calculate course progress
+export async function calculateCourseProgress(
+  userId: string,
+  courseId: string
+): Promise<number> {
+  const chapters = await getChapters(courseId)
+  if (chapters.length === 0) return 0
+
+  let totalModules = 0
+  let completedModules = 0
+
+  for (const chapter of chapters) {
+    const modules = await getModulesByChapter(chapter.id)
+    totalModules += modules.length
+
+    for (const module of modules) {
+      const progress = await getUserModuleProgress(userId, module.id)
+      if (progress?.completed) {
+        completedModules++
+      }
+    }
+  }
+
+  if (totalModules === 0) return 0
+  return Math.round((completedModules / totalModules) * 100)
+}
+
+// Get or create module progress
+export async function getUserModuleProgress(
+  userId: string,
+  moduleId: string
+): Promise<UserProgress | null> {
+  const q = query(
+    collection(db, 'userProgress'),
+    where('userId', '==', userId),
+    where('moduleId', '==', moduleId)
+  )
+  const snapshot = await getDocs(q)
+
+  if (snapshot.empty) return null
+
+  const data = snapshot.docs[0].data()
+  return {
+    id: snapshot.docs[0].id,
+    userId: data.userId,
+    courseId: data.courseId,
+    moduleId: data.moduleId,
+    completed: data.completed,
+    completedAt: data.completedAt?.toDate(),
+    lastAccessedAt: data.lastAccessedAt?.toDate() || new Date(),
+  }
+}
+
+// Update module progress
+export async function updateModuleProgress(
+  userId: string,
+  courseId: string,
+  moduleId: string,
+  completed: boolean
+): Promise<void> {
+  const progressId = `${userId}_${moduleId}`
+  const progressRef = doc(collection(db, 'userProgress'), progressId)
+
+  await setDoc(progressRef, {
+    userId,
+    courseId,
+    moduleId,
+    completed,
+    completedAt: completed ? serverTimestamp() : null,
+    lastAccessedAt: serverTimestamp(),
+  }, { merge: true })
 }

@@ -2,13 +2,12 @@
 
 import { useAuth } from '@/context/AuthContext'
 import { AuthPage } from '@/components/auth/AuthPage'
-import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import DashboardPage from '@/app/(dashboard)/page'
 
 export default function Home() {
   const { user, loading } = useAuth()
   const [mounted, setMounted] = useState(false)
-  const router = useRouter()
 
 
   useEffect(() => {
@@ -28,6 +27,9 @@ export default function Home() {
 
   if (!user) {
     return <AuthPage />
+  }
+  else {
+    return <DashboardPage />
   }
 
 }

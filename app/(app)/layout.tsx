@@ -7,8 +7,8 @@ export default function AppLayout({
 }) {
   return (
     <>
-      <FloatingNavbar />
-      <main className="pt-24">{children}</main>
+      {/* <FloatingNavbar /> */}
+      <main className="">{children}</main>
     </>
   )
 }

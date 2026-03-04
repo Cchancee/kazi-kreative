@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
-import { Search, LogOut, Settings, User as UserIcon } from 'lucide-react'
+import { Bell, Search, LogOut, Settings, User as UserIcon } from 'lucide-react'
 import { usePathname, useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { ThemeSwitcher } from '@/components/ThemeSwitcher'
@@ -19,6 +19,7 @@ import { useAuth } from '@/context/AuthContext'
 import { useEffect, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle } from '@radix-ui/react-dialog'
 import { DialogHeader } from './ui/dialog'
+import { subscribeToUnreadMessageCount } from '@/lib/chatService'
 
 interface FloatingNavbarProps {
   logoSrc?: string
@@ -46,19 +47,30 @@ export function FloatingNavbar({
   const { user, logout, loading, switchRole } = useAuth()
   const [mounted, setMounted] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
+  const [unreadMessages, setUnreadMessages] = useState(0)
 
   const [roleModalOpen, setRoleModalOpen] = useState(false)
 const [selectedRole, setSelectedRole] = useState<string | null>(null)
 
-const roles = ["learner", "superadmin", "recruiter", "trainer"]
+const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
 
   useEffect(() => {
     setMounted(true)
   }, [])
 
+  useEffect(() => {
+    if (!user?.id) {
+      setUnreadMessages(0)
+      return
+    }
+
+    const unsubscribe = subscribeToUnreadMessageCount(user.id, setUnreadMessages)
+    return () => unsubscribe()
+  }, [user?.id])
+
   const handleLogout = async () => {
     await logout()
-    router.push('/')
+    router.push('/auth')
   }
 
   if (!mounted) return null
@@ -84,7 +96,7 @@ const roles = ["learner", "superadmin", "recruiter", "trainer"]
       <div className="mx-auto max-w-7xl px-6 py-4 rounded-full bg-background/95 backdrop-blur-lg border border-border shadow-lg">
         <div className="flex items-center justify-between gap-8">
           {/* Logo */}
-          <Link href="/" className="shrink-0">
+          <Link href={user ? `/${user.role}` : "/"} className="shrink-0">
             <img src={logoSrc || "/placeholder.svg"} alt={logoAlt} className="h-8 w-auto" />
           </Link>
 
@@ -123,6 +135,32 @@ const roles = ["learner", "superadmin", "recruiter", "trainer"]
 
             {/* Theme Switcher */}
             <ThemeSwitcher />
+
+            {user && !loading && (
+              <Button
+                variant="ghost"
+                className="relative rounded-full p-0 w-10 h-10"
+                onClick={() => {
+                  if (user.role === 'trainer') {
+                    router.push('/trainer')
+                    return
+                  }
+                  if (user.role === 'learner') {
+                    router.push('/learner')
+                    return
+                  }
+                  router.push('/settings')
+                }}
+                aria-label="Open message notifications"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadMessages > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive text-[10px] font-bold text-destructive-foreground flex items-center justify-center">
+                    {unreadMessages > 99 ? '99+' : unreadMessages}
+                  </span>
+                )}
+              </Button>
+            )}
 
             {loading ? (
               <div className="w-10 h-10 rounded-full bg-muted animate-pulse" />
