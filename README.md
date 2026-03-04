@@ -2,6 +2,13 @@
 
 Kazi Kreative is a unified platform that combines interactive e-learning with professional career guidance, all in one place.
 
+# Deliverables:
+Demo Video: [Demo video](https://drive.google.com/file/d/1eHh7XpXVc-Fg6HggajESWZzD-ymRTk01/view?usp=sharing)
+
+Report Document: [Analysis Report](https://docs.google.com/document/d/17gSGIXs879_axIBheai1-_aM1SMNMTzVhYuPtwhe7Go/edit?usp=sharing)
+
+Deployed version: [Deployed platform](https://kazi-kreative.onrender.com/)
+
 
 
 ## 1. Current Scope (Implemented)

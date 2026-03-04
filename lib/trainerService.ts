@@ -171,7 +171,7 @@ export const trainerService = {
           approvedBy: data.approvedBy,
           rejectionReason: data.rejectionReason,
           completedAt: data.completedAt?.toDate?.(),
-        } as Enrollment
+        } as unknown as Enrollment
       })
     } catch (error) {
       console.error('Error getting trainer students:', error)
