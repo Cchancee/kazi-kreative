@@ -13,6 +13,7 @@ import {
   Timestamp,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
+import { adminService } from '@/lib/adminService'
 
 export interface DocumentRequirement {
   name: string
@@ -116,6 +117,15 @@ export async function createJob(
     embedding
   })
 
+  adminService.logUserActivity(
+    recruiterId,
+    '',
+    'job_created',
+    'job',
+    job.id,
+    { title: jobData.title, company: jobData.company }
+  ).catch(console.error)
+
   return job
 }
 
@@ -197,16 +207,41 @@ export async function getJobs(filters?: {
 
 export async function updateJob(
   jobId: string,
-  updates: Partial<Omit<Job, 'id' | 'createdAt' | 'recruiterId'>>
+  updates: Partial<Omit<Job, 'id' | 'createdAt' | 'recruiterId'>>,
+  recruiterId?: string
 ): Promise<void> {
   await updateDoc(doc(db, 'jobs', jobId), {
     ...updates,
     updatedAt: serverTimestamp(),
   })
+
+  if (recruiterId) {
+    const action = updates.status === 'closed'
+      ? 'job_closed'
+      : updates.status === 'filled'
+      ? 'job_filled'
+      : 'job_updated'
+    adminService.logUserActivity(
+      recruiterId, '', action, 'job', jobId,
+      { ...(updates.title && { title: updates.title }), ...(updates.status && { status: updates.status }) }
+    ).catch(console.error)
+  }
 }
 
-export async function deleteJob(jobId: string): Promise<void> {
-  await deleteDoc(doc(db, 'jobs', jobId))
+export async function deleteJob(jobId: string, recruiterId?: string): Promise<void> {
+  const jobRef = doc(db, 'jobs', jobId)
+
+  if (recruiterId) {
+    const jobDoc = await getDoc(jobRef)
+    const jobData = jobDoc.exists() ? jobDoc.data() : null
+    await deleteDoc(jobRef)
+    adminService.logUserActivity(
+      recruiterId, '', 'job_deleted', 'job', jobId,
+      { ...(jobData?.title && { title: jobData.title }), ...(jobData?.company && { company: jobData.company }) }
+    ).catch(console.error)
+  } else {
+    await deleteDoc(jobRef)
+  }
 }
 
 // Job applications

@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { Job, JobApplication } from '@/types'
+import { adminService } from '@/lib/adminService'
 
 // Job management for recruiters
 export const recruiterService = {
@@ -217,13 +218,23 @@ export const recruiterService = {
   // Update job details
   async updateJob(
     jobId: string,
-    updates: Partial<Omit<Job, 'id' | 'createdAt' | 'recruiterId'>>
+    updates: Partial<Omit<Job, 'id' | 'createdAt' | 'recruiterId'>>,
+    recruiterId?: string
   ): Promise<void> {
     try {
       await updateDoc(doc(db, 'jobs', jobId), {
         ...updates,
         updatedAt: serverTimestamp(),
       })
+      if (recruiterId) {
+        const action = updates.status === 'closed' ? 'job_closed'
+          : updates.status === 'filled' ? 'job_filled'
+          : 'job_updated'
+        adminService.logUserActivity(
+          recruiterId, '', action, 'job', jobId,
+          { ...(updates.title && { title: updates.title }), ...(updates.status && { status: updates.status }) }
+        ).catch(console.error)
+      }
     } catch (error) {
       console.error('Error updating job:', error)
       throw error
@@ -231,9 +242,20 @@ export const recruiterService = {
   },
 
   // Delete a job posting
-  async deleteJob(jobId: string): Promise<void> {
+  async deleteJob(jobId: string, recruiterId?: string): Promise<void> {
     try {
-      await deleteDoc(doc(db, 'jobs', jobId))
+      const jobRef = doc(db, 'jobs', jobId)
+      if (recruiterId) {
+        const jobDoc = await getDoc(jobRef)
+        const jobData = jobDoc.exists() ? jobDoc.data() : null
+        await deleteDoc(jobRef)
+        adminService.logUserActivity(
+          recruiterId, '', 'job_deleted', 'job', jobId,
+          { ...(jobData?.title && { title: jobData.title }), ...(jobData?.company && { company: jobData.company }) }
+        ).catch(console.error)
+      } else {
+        await deleteDoc(jobRef)
+      }
     } catch (error) {
       console.error('Error deleting job:', error)
       throw error

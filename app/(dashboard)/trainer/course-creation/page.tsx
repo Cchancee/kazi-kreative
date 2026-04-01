@@ -99,6 +99,8 @@ export default function CourseCreationPage() {
     )
   }
 
+  const returnTo = searchParams.get('returnTo')
+
   const handleSubmit = async (formData: any) => {
     try {
       setIsLoading(true)
@@ -106,15 +108,13 @@ export default function CourseCreationPage() {
         ...formData,
         skills: sanitizeSkills(formData.skills),
       }
-      
+
       if (courseId) {
-        // Update existing course
-        await trainerService.updateCourse(courseId, payload)
-        router.push(`/trainer/courses/${courseId}`)
+        await trainerService.updateCourse(courseId, payload, user?.id)
+        router.push(returnTo || `/trainer/courses/${courseId}`)
       } else {
-        // Create new course
         const newCourse = await trainerService.createCourse(user, payload)
-        router.push(`/trainer/courses/${newCourse.id}`)
+        router.push(returnTo || `/trainer/courses/${newCourse.id}`)
       }
     } catch (error) {
       console.error('Error saving course:', error)
@@ -123,7 +123,9 @@ export default function CourseCreationPage() {
   }
 
   const handleCancel = () => {
-    if (courseId) {
+    if (returnTo) {
+      router.push(returnTo)
+    } else if (courseId) {
       router.push(`/trainer/courses/${courseId}`)
     } else {
       router.push('/trainer')

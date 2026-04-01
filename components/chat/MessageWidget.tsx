@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   MessageCircle,
   Send,
@@ -11,9 +10,15 @@ import {
   Check,
   CheckCheck,
   Clock,
+  Paperclip,
+  Monitor,
+  FileText,
+  Image as ImageIcon,
+  ExternalLink,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
+  ChatAttachment,
   CourseChatMessage,
   CourseChatThread,
   ensureCourseChatThread,
@@ -25,6 +30,9 @@ import {
   subscribeToUnreadMessageCount,
   subscribeToLearnerCourseChat,
 } from '@/lib/chatService'
+import { uploadToCloudinary } from '@/lib/uploadService'
+import { usePathname, useRouter } from 'next/navigation'
+
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -98,10 +106,14 @@ export function MessageWidget({
   const [sending, setSending] = useState(false)
   const [totalUnread, setTotalUnread] = useState(0)
   const [singleUnread, setSingleUnread] = useState(0)
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachment[]>([])
+  const [uploading, setUploading] = useState(false)
 
   const messageListRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const router = useRouter()
+  const pathname = usePathname()
 
   const singleChatId = singleThread
     ? getCourseChatId(singleThread.courseId, singleThread.learnerId)
@@ -200,10 +212,13 @@ export function MessageWidget({
   // ── Send message ──────────────────────────────────────────────────────────
   const handleSendMessage = async () => {
     const content = messageInput.trim()
-    if (!content || sending || !activeThread) return
+    if (!content && pendingAttachments.length === 0) return
+    if (sending || !activeThread) return
 
     setSending(true)
     setMessageInput('')
+    const attachmentsToSend = [...pendingAttachments]
+    setPendingAttachments([])
 
     const recipientId =
       userRole === 'learner' ? activeThread.trainerId : activeThread.learnerId
@@ -220,11 +235,55 @@ export function MessageWidget({
         senderName: userName,
         recipientId,
         content,
+        attachments: attachmentsToSend.length > 0 ? attachmentsToSend : undefined,
       })
     } catch {
       toast.error('Could not send message. Please try again.')
     } finally {
       setSending(false)
+    }
+  }
+
+  // ── Attach current screen ─────────────────────────────────────────────────
+  const handleAttachScreen = () => {
+    // Include query params so screen links deep-link to the exact lesson screen
+    const fullPath = pathname + window.location.search
+    const screenAttachment: ChatAttachment = {
+      type: 'screen',
+      path: fullPath,
+      name: document.title || fullPath,
+    }
+    setPendingAttachments((prev) => [...prev, screenAttachment])
+    toast.success('Current screen attached')
+  }
+
+  // ── Attach file ──────────────────────────────────────────────────────────
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ''
+
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('File must be under 10 MB')
+      return
+    }
+
+    setUploading(true)
+    try {
+      const isImage = file.type.startsWith('image/')
+      const resourceType = isImage ? 'image' : 'raw'
+      const url = await uploadToCloudinary(file, resourceType)
+      const attachment: ChatAttachment = {
+        type: isImage ? 'image' : 'document',
+        url,
+        name: file.name,
+        mimeType: file.type,
+      }
+      setPendingAttachments((prev) => [...prev, attachment])
+    } catch {
+      toast.error('Upload failed. Try again.')
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -408,13 +467,49 @@ export function MessageWidget({
                     >
                       <div className="max-w-[80%]">
                         <div
-                          className={`px-3.5 py-2.5 text-[13px] font-semibold break-words leading-relaxed ${
+                          className={`px-3.5 py-2.5 text-[13px] font-semibold break-words leading-relaxed space-y-2 ${
                             isMe
                               ? 'bg-primary text-primary-foreground rounded-[18px_18px_4px_18px]'
                               : 'bg-muted border border-border rounded-[18px_18px_18px_4px] text-foreground'
                           }`}
                         >
-                          {msg.content}
+                          {msg.content && <p>{msg.content}</p>}
+
+                          {/* Attachments */}
+                          {msg.attachments?.map((att, ai) => (
+                            <div key={ai}>
+                              {att.type === 'image' && att.url && (
+                                <a href={att.url} target="_blank" rel="noopener noreferrer">
+                                  <img
+                                    src={att.url}
+                                    alt={att.name || 'image'}
+                                    className="rounded-xl max-w-[200px] mt-1 border border-border/30"
+                                  />
+                                </a>
+                              )}
+                              {att.type === 'document' && att.url && (
+                                <a
+                                  href={att.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`flex items-center gap-1.5 text-[12px] font-bold underline ${isMe ? 'text-primary-foreground/90' : 'text-primary'}`}
+                                >
+                                  <FileText size={13} />
+                                  {att.name || 'Document'}
+                                </a>
+                              )}
+                              {att.type === 'screen' && att.path && (
+                                <button
+                                  onClick={() => router.push(att.path!)}
+                                  className={`flex items-center gap-1.5 text-[12px] font-bold underline ${isMe ? 'text-primary-foreground/90' : 'text-primary'}`}
+                                >
+                                  <Monitor size={13} />
+                                  <span className="truncate max-w-[160px]">{att.name || att.path}</span>
+                                  <ExternalLink size={11} />
+                                </button>
+                              )}
+                            </div>
+                          ))}
                         </div>
 
                         {/* Timestamp + status */}
@@ -434,33 +529,90 @@ export function MessageWidget({
             </div>
 
             {/* Input */}
-            <div className="border-t-2 border-border/60 px-3 py-3 flex items-center gap-2 shrink-0 bg-card/50">
-              <input
-                ref={inputRef}
-                value={messageInput}
-                onChange={(e) => setMessageInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    void handleSendMessage()
+            <div className="border-t-2 border-border/60 shrink-0 bg-card/50">
+              {/* Pending attachment previews */}
+              {pendingAttachments.length > 0 && (
+                <div className="px-3 pt-2 flex flex-wrap gap-1.5">
+                  {pendingAttachments.map((att, i) => (
+                    <div
+                      key={i}
+                      className="flex items-center gap-1.5 bg-primary/10 border border-primary/20 rounded-lg px-2 py-1 text-[11px] font-bold text-primary"
+                    >
+                      {att.type === 'screen' && <Monitor size={11} />}
+                      {att.type === 'image' && <ImageIcon size={11} />}
+                      {att.type === 'document' && <FileText size={11} />}
+                      <span className="max-w-[90px] truncate">{att.name || att.type}</span>
+                      <button
+                        onClick={() => setPendingAttachments((prev) => prev.filter((_, j) => j !== i))}
+                        className="hover:text-destructive transition-colors"
+                      >
+                        <X size={11} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="px-3 py-2.5 flex items-center gap-1.5">
+                {/* Hidden file input */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx,.txt,.zip"
+                  className="hidden"
+                  onChange={handleFileChange}
+                />
+
+                {/* Attach file */}
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading || sending}
+                  title="Attach file or image"
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground disabled:opacity-40 shrink-0"
+                >
+                  {uploading
+                    ? <div className="w-3.5 h-3.5 border-2 border-primary/40 border-t-primary rounded-full animate-spin" />
+                    : <Paperclip size={15} />
                   }
-                }}
-                placeholder="Type a message..."
-                className="flex-1 text-[13px] font-semibold bg-muted/60 rounded-full px-4 py-2.5 outline-none border-2 border-transparent focus:border-primary/30 text-foreground placeholder:text-muted-foreground transition-colors"
-                disabled={sending}
-              />
-              <button
-                onClick={() => void handleSendMessage()}
-                disabled={!messageInput.trim() || sending}
-                className="w-9 h-9 bg-primary text-white rounded-full flex items-center justify-center shrink-0 disabled:opacity-40 hover:opacity-90 active:scale-95 transition-all"
-                aria-label="Send message"
-              >
-                {sending ? (
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                ) : (
-                  <Send size={14} strokeWidth={2.5} />
-                )}
-              </button>
+                </button>
+
+                {/* Attach screen */}
+                <button
+                  onClick={handleAttachScreen}
+                  disabled={sending}
+                  title="Attach current screen"
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-muted transition-colors text-muted-foreground disabled:opacity-40 shrink-0"
+                >
+                  <Monitor size={15} />
+                </button>
+
+                <input
+                  ref={inputRef}
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault()
+                      void handleSendMessage()
+                    }
+                  }}
+                  placeholder="Type a message..."
+                  className="flex-1 text-[13px] font-semibold bg-muted/60 rounded-full px-4 py-2 outline-none border-2 border-transparent focus:border-primary/30 text-foreground placeholder:text-muted-foreground transition-colors"
+                  disabled={sending}
+                />
+                <button
+                  onClick={() => void handleSendMessage()}
+                  disabled={(!messageInput.trim() && pendingAttachments.length === 0) || sending}
+                  className="w-9 h-9 bg-primary text-white rounded-full flex items-center justify-center shrink-0 disabled:opacity-40 hover:opacity-90 active:scale-95 transition-all"
+                  aria-label="Send message"
+                >
+                  {sending ? (
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <Send size={14} strokeWidth={2.5} />
+                  )}
+                </button>
+              </div>
             </div>
           </>
         )}

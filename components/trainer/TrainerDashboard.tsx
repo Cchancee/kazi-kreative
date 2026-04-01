@@ -11,9 +11,15 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Edit2, Trash2, BookOpen, Users, TrendingUp, PlusCircle,
   CheckCircle, Clock, XCircle, AlertCircle, Play, MessageSquare,
-  GraduationCap, Send, FileX, Inbox,
+  GraduationCap, Send, FileX, Inbox, Eye,
 } from 'lucide-react'
 import { trainerService } from '@/lib/trainerService'
 import { useAuth } from '@/context/AuthContext'
@@ -227,6 +233,11 @@ function CourseCard({
               <BookOpen size={12} /> View
             </button>
           </Link>
+          <Link href={`/course/${course.id}?preview=true`}>
+            <button className="flex items-center gap-1.5 text-xs font-extrabold text-secondary bg-secondary/10 hover:bg-secondary/20 px-3 py-2 rounded-xl transition-colors">
+              <Eye size={12} /> Preview
+            </button>
+          </Link>
           <button
             onClick={onDelete}
             className="ml-auto flex items-center gap-1.5 text-xs font-extrabold text-destructive bg-destructive/10 hover:bg-destructive/20 px-3 py-2 rounded-xl transition-colors"
@@ -278,16 +289,15 @@ function RequestCard({
   req,
   onApprove,
   onReject,
+  onView,
   isProcessing,
 }: {
   req: EnrollmentRequest
   onApprove: () => void
   onReject: () => void
+  onView: () => void
   isProcessing: boolean
 }) {
-  const cfg = REQ_STATUS_CFG[req.status] ?? REQ_STATUS_CFG.pending
-  const isPending = req.status === 'pending'
-
   return (
     <div className="bg-card rounded-2xl border-2 border-border shadow-[0_4px_0_hsl(var(--border))] p-5 flex flex-col gap-3 transition-all duration-150">
       {/* Header */}
@@ -297,13 +307,19 @@ function RequestCard({
           <p className="text-[14px] font-black text-foreground leading-tight">{req.studentName}</p>
           <p className="text-[11px] text-muted-foreground font-semibold truncate">{req.studentEmail}</p>
         </div>
-        <Chip label={cfg.label} color={cfg.color} />
+        <button
+          onClick={onView}
+          className="p-1.5 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground transition-colors"
+          title="View details"
+        >
+          <Eye size={14} />
+        </button>
       </div>
 
       {/* Course + date */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-1.5">
-          <GraduationCap size={12} className="text-primary flex-shrink-0" />
+          <GraduationCap size={12} className="text-primary shrink-0" />
           <span className="text-[12px] font-extrabold text-primary truncate">{req.courseTitle}</span>
         </div>
         <span className="text-[11px] text-muted-foreground font-semibold">
@@ -312,29 +328,23 @@ function RequestCard({
       </div>
 
       {/* Actions */}
-      {isPending && (
-        <div className="flex gap-2 pt-1 border-t border-border">
-          <button
-            onClick={onApprove}
-            disabled={isProcessing}
-            className="flex-1 flex items-center justify-center gap-1.5 text-[12px] font-extrabold text-white bg-primary rounded-xl px-3 py-2.5 shadow-[0_3px_0_hsl(var(--primary))] hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-[transform,box-shadow] duration-[0.08s] disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <CheckCircle size={13} /> Approve
-          </button>
-          <button
-            onClick={onReject}
-            disabled={isProcessing}
-            className="flex-1 flex items-center justify-center gap-1.5 text-[12px] font-extrabold text-destructive bg-destructive/10 rounded-xl px-3 py-2.5 hover:bg-destructive/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <XCircle size={13} /> Reject
-          </button>
-        </div>
-      )}
-      {!isPending && (
-        <div className={`flex items-center gap-1.5 text-[11px] font-extrabold pt-1 border-t border-border ${cfg.color === 'green' ? 'text-primary' : 'text-destructive'}`}>
-          <cfg.Icon size={12} /> Request {cfg.label.toLowerCase()}
-        </div>
-      )}
+      <div className="flex gap-2 pt-1 border-t border-border">
+        <button
+          onClick={onApprove}
+          disabled={isProcessing}
+          className="flex-1 flex items-center justify-center gap-1.5 text-[12px] font-extrabold text-white bg-primary rounded-xl px-3 py-2.5 shadow-[0_3px_0_hsl(var(--primary))] hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-[transform,box-shadow] duration-[0.08s] disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {isProcessing ? <span className="w-3 h-3 rounded-full border-2 border-white border-t-transparent animate-spin" /> : <CheckCircle size={13} />}
+          Approve
+        </button>
+        <button
+          onClick={onReject}
+          disabled={isProcessing}
+          className="flex-1 flex items-center justify-center gap-1.5 text-[12px] font-extrabold text-destructive bg-destructive/10 rounded-xl px-3 py-2.5 hover:bg-destructive/20 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <XCircle size={13} /> Reject
+        </button>
+      </div>
     </div>
   )
 }
@@ -387,6 +397,8 @@ export function TrainerDashboard() {
   const [activeTab, setActiveTab] = useState('courses')
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; courseId: string | null }>({ open: false, courseId: null })
   const [processingReqId, setProcessingReqId] = useState<string | null>(null)
+  const [confirmAction, setConfirmAction] = useState<{ type: 'approve' | 'reject'; req: EnrollmentRequest } | null>(null)
+  const [viewingReq, setViewingReq] = useState<EnrollmentRequest | null>(null)
   const { user } = useAuth()
   const router = useRouter()
 
@@ -413,7 +425,7 @@ export function TrainerDashboard() {
 
   const handleDeleteCourse = async (courseId: string) => {
     try {
-      await deleteCourse(courseId, user!.role)
+      await deleteCourse(courseId, user!.role, user!.id)
       setCourses(prev => prev.filter(c => c.id !== courseId))
       setDeleteConfirm({ open: false, courseId: null })
       toast.success('Course deleted')
@@ -428,27 +440,17 @@ export function TrainerDashboard() {
     toast.success('Course submitted for review')
   }
 
-  const handleApprove = async (req: EnrollmentRequest) => {
+  const executeEnrollmentAction = async () => {
+    if (!confirmAction) return
+    const { type, req } = confirmAction
+    setConfirmAction(null)
     setProcessingReqId(req.id)
     try {
-      await trainerService.reviewEnrollmentRequest(req.id, true)
-      setEnrollmentRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'approved' } : r))
-      toast.success(`${req.studentName} approved!`)
+      await trainerService.reviewEnrollmentRequest(req.id, type === 'approve', undefined, user?.id)
+      setEnrollmentRequests(prev => prev.filter(r => r.id !== req.id))
+      toast.success(type === 'approve' ? `${req.studentName} approved!` : 'Request rejected')
     } catch {
-      toast.error('Failed to approve request')
-    } finally {
-      setProcessingReqId(null)
-    }
-  }
-
-  const handleReject = async (req: EnrollmentRequest) => {
-    setProcessingReqId(req.id)
-    try {
-      await trainerService.reviewEnrollmentRequest(req.id, false)
-      setEnrollmentRequests(prev => prev.map(r => r.id === req.id ? { ...r, status: 'rejected' } : r))
-      toast.success('Request rejected')
-    } catch {
-      toast.error('Failed to reject request')
+      toast.error(`Failed to ${type} request`)
     } finally {
       setProcessingReqId(null)
     }
@@ -552,24 +554,26 @@ export function TrainerDashboard() {
           )}
 
           {/* Requests */}
-          {activeTab === 'requests' && (
-            loading ? skeletons(3) :
-            enrollmentRequests.length === 0 ? (
-              <EmptyState Icon={Inbox} title="No enrollment requests" description="Requests from students wanting to join approval-required courses will appear here." />
+          {activeTab === 'requests' && (() => {
+            const pending = enrollmentRequests.filter(r => r.status === 'pending')
+            return loading ? skeletons(3) :
+            pending.length === 0 ? (
+              <EmptyState Icon={Inbox} title="No pending requests" description="Requests from students wanting to join approval-required courses will appear here." />
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {enrollmentRequests.map(req => (
+                {pending.map(req => (
                   <RequestCard
                     key={req.id}
                     req={req}
-                    onApprove={() => handleApprove(req)}
-                    onReject={() => handleReject(req)}
+                    onApprove={() => setConfirmAction({ type: 'approve', req })}
+                    onReject={() => setConfirmAction({ type: 'reject', req })}
+                    onView={() => setViewingReq(req)}
                     isProcessing={processingReqId === req.id}
                   />
                 ))}
               </div>
             )
-          )}
+          })()}
         </div>
       </div>
 
@@ -593,6 +597,85 @@ export function TrainerDashboard() {
           </div>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Enrollment Action Confirmation */}
+      <AlertDialog open={!!confirmAction} onOpenChange={(open) => { if (!open) setConfirmAction(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmAction?.type === 'approve' ? 'Approve Enrollment Request' : 'Reject Enrollment Request'}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmAction?.type === 'approve'
+                ? `Are you sure you want to approve ${confirmAction.req.studentName}'s request to join "${confirmAction.req.courseTitle}"?`
+                : `Are you sure you want to reject ${confirmAction?.req.studentName}'s request to join "${confirmAction?.req.courseTitle}"?`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="flex gap-2 justify-end">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={executeEnrollmentAction}
+              className={confirmAction?.type === 'approve'
+                ? 'bg-primary text-white hover:bg-primary/90'
+                : 'bg-destructive text-destructive-foreground hover:bg-destructive/90'}
+            >
+              {confirmAction?.type === 'approve' ? 'Approve' : 'Reject'}
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* View Request Dialog */}
+      <Dialog open={!!viewingReq} onOpenChange={(open) => { if (!open) setViewingReq(null) }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Enrollment Request</DialogTitle>
+          </DialogHeader>
+          {viewingReq && (
+            <div className="space-y-4 pt-1">
+              <div className="flex items-center gap-3">
+                <Initials name={viewingReq.studentName || '?'} size="lg" />
+                <div>
+                  <p className="font-black text-foreground">{viewingReq.studentName}</p>
+                  <p className="text-sm text-muted-foreground">{viewingReq.studentEmail}</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-muted rounded-xl p-3">
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wide mb-1">Course</p>
+                  <p className="text-sm font-black text-foreground leading-tight">{viewingReq.courseTitle}</p>
+                </div>
+                <div className="bg-muted rounded-xl p-3">
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wide mb-1">Status</p>
+                  <Chip label={REQ_STATUS_CFG[viewingReq.status]?.label ?? viewingReq.status} color={REQ_STATUS_CFG[viewingReq.status]?.color ?? 'gray'} />
+                </div>
+                <div className="bg-muted rounded-xl p-3 col-span-2">
+                  <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wide mb-1">Requested On</p>
+                  <p className="text-sm font-bold text-foreground">
+                    {viewingReq.requestedAt.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'long', day: 'numeric' })}
+                  </p>
+                </div>
+              </div>
+              {viewingReq.status === 'pending' && (
+                <div className="flex gap-2 pt-2">
+                  <button
+                    onClick={() => { setViewingReq(null); setConfirmAction({ type: 'approve', req: viewingReq }) }}
+                    className="flex-1 flex items-center justify-center gap-1.5 text-[13px] font-extrabold text-white bg-primary rounded-xl px-3 py-2.5 shadow-[0_3px_0_hsl(var(--primary))] hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-none transition-[transform,box-shadow] duration-[0.08s]"
+                  >
+                    <CheckCircle size={14} /> Approve
+                  </button>
+                  <button
+                    onClick={() => { setViewingReq(null); setConfirmAction({ type: 'reject', req: viewingReq }) }}
+                    className="flex-1 flex items-center justify-center gap-1.5 text-[13px] font-extrabold text-destructive bg-destructive/10 rounded-xl px-3 py-2.5 hover:bg-destructive/20 transition-colors"
+                  >
+                    <XCircle size={14} /> Reject
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

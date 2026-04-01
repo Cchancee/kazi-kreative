@@ -4,8 +4,11 @@ import { Fredoka as Fredoka_One, Poppins, DynaPuff, Nunito, Baloo_2 } from 'next
 import { Analytics } from '@vercel/analytics/next'
 import { ThemeProvider } from 'next-themes'
 import { AuthProvider } from '@/context/AuthContext'
+import Script from 'next/script'
 import './globals.css'
 import { Toaster } from "sonner"
+import { CookieBanner } from '@/components/CookieBanner'
+import { GoogleOneTap } from '@/components/auth/GoogleOneTap'
 
 const poppins = Poppins({ weight: ["400", "600", "700"], subsets: ["latin"] });
 const dynapuff = DynaPuff({ weight: ["400", "600", "700"], subsets: ["latin"] });
@@ -45,16 +48,20 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
+      </head>
       <body className={`antialiased bg-background text-text`}>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <AuthProvider>
+            <GoogleOneTap />
             <main className="">
               {children}
             </main>
           </AuthProvider>
         </ThemeProvider>
           <Toaster richColors position="top-right" />
-
+          <CookieBanner />
         <Analytics />
       </body>
     </html>

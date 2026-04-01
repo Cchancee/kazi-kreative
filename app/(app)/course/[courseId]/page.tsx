@@ -12,9 +12,11 @@ import {
   Pen,
   CheckCircle2,
   Lock,
+  Eye,
+  Flag,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useParams } from 'next/navigation'
+import { useParams, useSearchParams } from 'next/navigation'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { learnerService } from '@/lib/learnerService'
@@ -24,13 +26,20 @@ import { cn } from '@/lib/utils'
 import { LearningSession } from '@/components/learning/LearningSession'
 import { MessageWidget } from '@/components/chat/MessageWidget'
 import { Loader } from '@/components/ui/loader'
+import { ReportTrainerDialog } from '@/components/learner/ReportTrainerDialog'
 
 // ────────────────────────────────────────────────────────────────
 // Main page
 // ────────────────────────────────────────────────────────────────
 export default function CoursePage() {
   const params = useParams()
+  const searchParams = useSearchParams()
   const courseId = params.courseId as string
+  const previewMode = searchParams.get('preview') === 'true'
+  const deepLinkChapterId = searchParams.get('chapter')
+  const deepLinkScreen = searchParams.get('screen')
+  const deepLinkScreenIndex = deepLinkScreen !== null ? parseInt(deepLinkScreen, 10) : undefined
+
   const [selectedNodeId, setSelectedNodeId] = useState<string | undefined>(undefined)
   const [mounted, setMounted] = useState(false)
   const [course, setCourse] = useState<Course | null>(null)
@@ -38,6 +47,9 @@ export default function CoursePage() {
   const [loading, setLoading] = useState(true)
   const [learningMode, setLearningMode] = useState(false)
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null)
+  const [showReportDialog, setShowReportDialog] = useState(false)
+  // Consumed once when auto-starting from a shared screen link
+  const [pendingScreenIndex, setPendingScreenIndex] = useState<number | undefined>(undefined)
   const { user } = useAuth()
 
   useEffect(() => {
@@ -53,6 +65,16 @@ export default function CoursePage() {
           setCompletedChapterIds(progressSnap.data().completedChapters || [])
         } else {
           setCompletedChapterIds([])
+        }
+
+        // Auto-enter learning mode when arriving from a shared screen link
+        if (deepLinkChapterId && fetchedCourse?.chapters) {
+          const targetChapter = fetchedCourse.chapters.find((c: Chapter) => c.id === deepLinkChapterId)
+          if (targetChapter) {
+            setPendingScreenIndex(deepLinkScreenIndex)
+            setSelectedChapter(targetChapter)
+            setLearningMode(true)
+          }
         }
       } catch (error) {
         console.error('Failed to fetch courses:', error)
@@ -81,6 +103,7 @@ export default function CoursePage() {
   const handleExitLearning = () => {
     setLearningMode(false)
     setSelectedChapter(null)
+    setPendingScreenIndex(undefined)
   }
 
   const handleChapterCompleted = async () => {
@@ -133,25 +156,65 @@ export default function CoursePage() {
           initialChapter={selectedChapter}
           courseId={courseId}
           onExit={handleExitLearning}
-          onChapterComplete={handleChapterCompleted}
+          onChapterComplete={previewMode ? undefined : handleChapterCompleted}
+          previewMode={previewMode}
+          deepLinkScreenIndex={pendingScreenIndex}
         />
       ) : (
         <>
+          {/* Preview banner */}
+          {previewMode && (
+            <div className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-amber-500 text-white text-xs font-bold py-1.5 px-4">
+              <Eye className="w-3.5 h-3.5" />
+              Preview Mode — you are viewing this course as a student. Progress is not tracked.
+            </div>
+          )}
+
           {/* Header - positioned above scrollable content */}
-          <div className="absolute inset-x-0 z-50">
+          <div className={`absolute inset-x-0 z-40 ${previewMode ? 'top-7' : ''}`}>
             <div className="max-w-7xl mx-auto px-4 py-6">
-              <Link
-                href="/learner"
-                className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors mb-3"
-              >
-                <ChevronLeft className="w-4 h-4 mr-1" />
-                Back to Dashboard
-              </Link>
-              <h1 className="text-3xl font-bold font-heading text-foreground">
-                {course?.title || 'Course'}
-              </h1>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <Link
+                    href={previewMode ? '#' : '/learner'}
+                    onClick={previewMode ? (e) => { e.preventDefault(); window.history.back() } : undefined}
+                    className="inline-flex items-center text-sm text-muted-foreground hover:text-foreground transition-colors mb-3"
+                  >
+                    <ChevronLeft className="w-4 h-4 mr-1" />
+                    {previewMode ? 'Back' : 'Back to Dashboard'}
+                  </Link>
+                  <h1 className="text-3xl font-bold font-heading text-foreground">
+                    {course?.title || 'Course'}
+                  </h1>
+                </div>
+                {isLearner && !previewMode && course?.trainerId && (
+                  <button
+                    onClick={() => setShowReportDialog(true)}
+                    className="mt-1 flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-destructive transition-colors shrink-0"
+                    title="Report this trainer"
+                  >
+                    <Flag className="w-3.5 h-3.5" />
+                    Report
+                  </button>
+                )}
+              </div>
             </div>
           </div>
+
+          {/* Report dialog */}
+          {isLearner && user && course?.trainerId && (
+            <ReportTrainerDialog
+              open={showReportDialog}
+              onClose={() => setShowReportDialog(false)}
+              trainerId={course.trainerId}
+              trainerName={course.trainerName || 'Trainer'}
+              courseId={courseId}
+              courseTitle={course.title || 'Course'}
+              learnerId={user.id}
+              learnerName={user.displayName}
+              learnerEmail={user.email}
+            />
+          )}
 
           {/* Scrollable content area with fixed background */}
           <div className="flex-1 relative overflow-hidden">
@@ -218,23 +281,25 @@ export default function CoursePage() {
             </div>
           </div>
 
-          {isLearner && user && course?.trainerId && (
-            <MessageWidget
-              userId={user.id}
-              userName={user.displayName}
-              userRole="learner"
-              inboxPath="/learner/messages"
-              singleThread={{
-                courseId,
-                courseTitle: course.title || 'Course',
-                learnerId: user.id,
-                learnerName: user.displayName,
-                trainerId: course.trainerId,
-                trainerName: course.trainerName || 'Trainer',
-              }}
-            />
-          )}
         </>
+      )}
+
+      {/* Message widget — visible on both tree view and during learning */}
+      {isLearner && user && course?.trainerId && (
+        <MessageWidget
+          userId={user.id}
+          userName={user.displayName}
+          userRole="learner"
+          inboxPath="/learner/messages"
+          singleThread={{
+            courseId,
+            courseTitle: course.title || 'Course',
+            learnerId: user.id,
+            learnerName: user.displayName,
+            trainerId: course.trainerId,
+            trainerName: course.trainerName || 'Trainer',
+          }}
+        />
       )}
     </div>
   )

@@ -98,7 +98,7 @@ export function JobManagement() {
         await updateJob(editingJob.id, {
           ...values,
           requiredSkills: values.requiredSkills,
-        })
+        }, user.id)
       } else {
         await createJob(user.id, {
           ...values,
@@ -131,7 +131,7 @@ export function JobManagement() {
   const handleDelete = async (jobId: string) => {
     if (confirm('Are you sure you want to delete this job posting?')) {
       try {
-        await deleteJob(jobId)
+        await deleteJob(jobId, user!.id)
         await loadJobs()
       } catch (error) {
         console.error('Failed to delete job:', error)

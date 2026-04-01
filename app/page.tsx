@@ -15,13 +15,6 @@ export default function Home() {
     setMounted(true)
   }, [])
 
-  useEffect(() => {
-    if (!loading && user) {
-      // Redirect authenticated users to their role-based dashboard
-      router.push(`/${user.role}`)
-    }
-  }, [user, loading, router])
-
   if (!mounted || loading) {
     return (
       <Loader className="min-h-[40vh]" videoClassName="size-32" label="Getting everything ready..." />

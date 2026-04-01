@@ -2,14 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { useContext } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { getJob } from '@/lib/jobService'
 import { Job } from '@/types'
 import { JobApplicationForm } from '@/components/job/JobApplicationForm'
-import { Card, CardContent } from '@/components/ui/card'
-import { Loader2, ArrowLeft } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Loader2, ChevronLeft, AlertTriangle } from 'lucide-react'
 import Link from 'next/link'
 
 export default function ApplyJobPage() {
@@ -20,14 +17,13 @@ export default function ApplyJobPage() {
 
   const [job, setJob] = useState<Job | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [error, setError] = useState<string>('')
+  const [error, setError] = useState('')
 
   useEffect(() => {
     if (!user) {
       router.push('/auth')
       return
     }
-
     const fetchJob = async () => {
       try {
         const jobData = await getJob(jobId)
@@ -43,65 +39,66 @@ export default function ApplyJobPage() {
         setIsLoading(false)
       }
     }
-
     fetchJob()
   }, [jobId, user, router])
 
-  if (!user) {
+  if (!user || isLoading) {
     return (
-      <div className="container mx-auto max-w-2xl py-12">
-        <Card className="border-amber-200 bg-amber-50">
-          <CardContent className="pt-6">
-            <p className="text-amber-700 mb-4">Please log in to apply for jobs.</p>
-            <Link href="/auth">
-              <Button>Go to Login</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
-  if (isLoading) {
-    return (
-      <div className="container mx-auto max-w-2xl py-12 flex justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-gray-400" />
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-3">
+          <div className="w-12 h-12 rounded-full border-4 border-primary border-t-transparent animate-spin mx-auto" />
+          <p className="text-muted-foreground font-semibold">Loading…</p>
+        </div>
       </div>
     )
   }
 
   if (error || !job) {
     return (
-      <div className="container mx-auto max-w-2xl py-12">
-        <Card className="border-red-200 bg-red-50">
-          <CardContent className="pt-6">
-            <p className="text-red-700 mb-4">{error || 'Job not found'}</p>
-            <Link href="/learner/jobs">
-              <Button>Back to Jobs</Button>
-            </Link>
-          </CardContent>
-        </Card>
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-red-100 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-7 h-7 text-red-500" />
+          </div>
+          <p className="font-bold text-foreground">{error || 'Job not found'}</p>
+          <Link href="/learner/jobs">
+            <button className="flex items-center gap-2 mx-auto bg-primary text-white rounded-xl px-4 py-2.5 text-sm font-bold shadow-[0_4px_0_hsl(var(--primary))] hover:-translate-y-0.5 transition-all">
+              <ChevronLeft className="w-4 h-4" /> Back to Jobs
+            </button>
+          </Link>
+        </div>
       </div>
     )
   }
 
   return (
-    <div className="container mx-auto max-w-2xl py-8">
-      <div className="mb-6">
-        <Link href="/learner/jobs">
-          <Button variant="outline" size="sm">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Jobs
-          </Button>
-        </Link>
-      </div>
+    <div className="bg-background min-h-screen font-['Nunito',sans-serif]">
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap');`}</style>
 
-      <JobApplicationForm
-        job={job}
-        userId={user.id}
-        userName={user.displayName || 'Anonymous'}
-        userEmail={user.email || ''}
-      />
+      <div className="max-w-270 mx-auto px-5 py-8 pb-16">
+        {/* Back */}
+        <button
+          onClick={() => router.back()}
+          className="flex items-center gap-2 text-sm font-bold text-muted-foreground hover:text-foreground mb-6 transition-colors"
+        >
+          <ChevronLeft className="w-4 h-4" /> Back
+        </button>
+
+        {/* Title */}
+        <div className="mb-7">
+          <h1 className="text-2xl font-black text-foreground">Apply for Position</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            {job.title} · {job.company}
+          </p>
+        </div>
+
+        <JobApplicationForm
+          job={job}
+          userId={user.id}
+          userName={user.displayName || 'Anonymous'}
+          userEmail={user.email || ''}
+        />
+      </div>
     </div>
   )
 }

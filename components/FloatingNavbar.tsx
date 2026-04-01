@@ -25,7 +25,6 @@ interface FloatingNavbarProps {
   logoSrc?: string
   logoAlt?: string
   navItems?: Array<{ label: string; href: string }>
-  showSearch?: boolean
   onSearch?: (query: string) => void
   cta?: { label: string; href: string }
 }
@@ -35,10 +34,10 @@ export function FloatingNavbar({
   logoAlt = 'Kazi Kreative',
   navItems = [
     { label: 'Home', href: '/' },
-    { label: 'About Us', href: '/about' },
-    { label: 'Blog', href: '/blog' },
+    { label: 'Opportunities', href: '#opportunities' },
+    { label: 'Programs', href: '#programs' },
+    { label: 'Contact', href: '#contact' },
   ],
-  showSearch = true,
   onSearch,
   cta = { label: 'Get Started', href: '/auth' },
 }: FloatingNavbarProps) {
@@ -48,11 +47,11 @@ export function FloatingNavbar({
   const [mounted, setMounted] = useState(false)
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [unreadMessages, setUnreadMessages] = useState(0)
-
   const [roleModalOpen, setRoleModalOpen] = useState(false)
-const [selectedRole, setSelectedRole] = useState<string | null>(null)
+  const [selectedRole, setSelectedRole] = useState<string | null>(null)
 
-const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
+  const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
+  const onLanding = pathname === '/'
 
   useEffect(() => {
     setMounted(true)
@@ -63,7 +62,6 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
       setUnreadMessages(0)
       return
     }
-
     const unsubscribe = subscribeToUnreadMessageCount(user.id, setUnreadMessages)
     return () => unsubscribe()
   }, [user?.id])
@@ -73,23 +71,28 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
     router.push('/auth')
   }
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
+    if (href.startsWith('#')) {
+      e.preventDefault()
+      const element = document.querySelector(href)
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth' })
+      }
+    }
+  }
+
   if (!mounted) return null
 
   const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
+    return name?.split(' ').map((n) => n[0]).join('').toUpperCase() || 'U'
   }
 
   const submitRoleSwitch = async () => {
-  if (!selectedRole) return
-  await switchRole(selectedRole)
-  setRoleModalOpen(false)
-  window.location.reload()
-}
-
+    if (!selectedRole) return
+    await switchRole(selectedRole)
+    setRoleModalOpen(false)
+    window.location.reload()
+  }
 
   return (
     <nav className="fixed top-4 left-4 right-4 z-50 font-dyna">
@@ -101,27 +104,27 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
           </Link>
 
           {/* Navigation Items */}
-          {!user && (
-            
-          <div className="hidden md:flex items-center gap-8">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  'font-medium transition-colors hover:text-primary text-lg',
-                  pathname === item.href ? 'text-primary font-semibold' : 'text-foreground'
-                )}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </div>
+          {(!user || onLanding) && (
+            <div className="hidden md:flex items-center gap-8">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={(e) => handleNavClick(e, item.href)}
+                  className={cn(
+                    'font-medium transition-colors hover:text-primary text-lg',
+                    pathname === item.href ? 'text-primary font-semibold' : 'text-foreground'
+                  )}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
           )}
 
           {/* Search and User Actions */}
-          <div className="flex items-center gap-4 ml-auto">
-            {showSearch && !loading && (
+          <div className="flex items-center gap-4 ">
+            {user && !loading && (
               <div className="hidden sm:flex relative max-w-xs">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
@@ -133,25 +136,13 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
               </div>
             )}
 
-            {/* Theme Switcher */}
             <ThemeSwitcher />
 
             {user && !loading && (
               <Button
                 variant="ghost"
                 className="relative rounded-full p-0 w-10 h-10"
-                onClick={() => {
-                  if (user.role === 'trainer') {
-                    router.push('/trainer')
-                    return
-                  }
-                  if (user.role === 'learner') {
-                    router.push('/learner')
-                    return
-                  }
-                  router.push('/settings')
-                }}
-                aria-label="Open message notifications"
+                onClick={() => router.push(`/${user.role}`)}
               >
                 <Bell className="w-5 h-5" />
                 {unreadMessages > 0 && (
@@ -164,8 +155,7 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
 
             {loading ? (
               <div className="w-10 h-10 rounded-full bg-muted animate-pulse" />
-            ) : user ? (
-              // Authenticated User Menu
+            ) : (user && !onLanding) ? (
               <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
                 <DropdownMenuTrigger asChild>
                   <Button variant="ghost" className="rounded-full p-0 w-10 h-10">
@@ -180,12 +170,15 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
                     <div className="flex flex-col">
                       <span className="font-semibold text-sm truncate max-w-64">{user.displayName}</span>
                       <span className="text-xs text-muted-foreground truncate max-w-64">{user.email}</span>
-                      <span className="text-[10px] text-muted-foreground italic capitalize"
-                     onClick={() => {
-                      setDropdownOpen(false)   // close dropdown first
-                      setRoleModalOpen(true)   // then open modal
-                    }}
-                    >{user.role}</span>
+                      <span 
+                        className="text-[10px] text-muted-foreground italic capitalize"
+                        onClick={() => {
+                          setDropdownOpen(false)
+                          setRoleModalOpen(true)
+                        }}
+                      >
+                        {user.role} 
+                      </span>
                     </div>
                   </div>
                   <DropdownMenuSeparator />
@@ -212,11 +205,10 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              // Unauthenticated - Show CTA
               cta && (
                 <Button
                   asChild
-                  className="rounded-full font-semibold px-6 bg-secondary hover:bg-secondary/90 text-secondary-foreground"
+                  className="rounded-full font-semibold px-6 bg-secondary hover:bg-secondary/90 text-white"
                 >
                   <Link href={cta.href}>{cta.label}</Link>
                 </Button>
@@ -225,12 +217,12 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
           </div>
         </div>
       </div>
+
       <Dialog open={roleModalOpen} onOpenChange={setRoleModalOpen}>
-        <DialogContent className="font-poppins bg-background z-100">
+        <DialogContent className="font-poppins bg-background">
           <DialogHeader>
             <DialogTitle>Switch Role</DialogTitle>
           </DialogHeader>
-
           <div className="grid grid-cols-2 gap-3 py-4">
             {roles.map((role) => (
               <Button
@@ -243,7 +235,6 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
               </Button>
             ))}
           </div>
-
           <Button
             disabled={!selectedRole}
             onClick={submitRoleSwitch}
@@ -253,7 +244,6 @@ const roles = ["learner", "admin", "recruiter", "trainer", "registrar"]
           </Button>
         </DialogContent>
       </Dialog>
-
     </nav>
   )
 }

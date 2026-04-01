@@ -25,19 +25,16 @@ interface AiSuggestions {
 }
 
 const API_CATEGORY_MAP: Record<string, string> = {
-  'software-engineering': 'Programming', 'web-development': 'Programming', 'mobile-development': 'Programming', 'backend-development': 'Programming',
-  'data-science': 'Data Science', 'data-analytics': 'Data Science', 'data-engineering': 'Data Science',
-  'machine-learning': 'AI/ML', 'artificial-intelligence': 'AI/ML', 'deep-learning': 'AI/ML',
-  'devops': 'DevOps', 'cloud-computing': 'DevOps', 'site-reliability': 'DevOps',
   'graphic-design': 'Design', 'ux-design': 'Design', 'ui-design': 'Design', 'product-design': 'Design',
   'motion-design': 'Design', 'interior-design': 'Design', 'photography': 'Design',
   'video-production': 'Design', 'vfx-compositing': 'Design', 'animation': 'Design',
   'business': 'Business', 'entrepreneurship': 'Business', 'project-management': 'Business', 'creative-project-management': 'Business',
-  'marketing': 'Marketing', 'digital-marketing': 'Marketing', 'copywriting': 'Marketing',
+  'marketing': 'Marketing', 'digital-marketing': 'Marketing', 'copywriting': 'Graphic Designing',
   'content-marketing': 'Marketing', 'seo': 'Marketing', 'publishing-editing': 'Marketing', 'social-media': 'Marketing',
 }
 
 function mapApiCategory(apiCat: string): string | null {
+  console.log(apiCat)
   return API_CATEGORY_MAP[apiCat] ?? null
 }
 
@@ -84,7 +81,7 @@ interface Chapter {
   modules: Module[]
 }
 
-const categories = ['Programming', 'Design', 'Business', 'Marketing', 'Data Science', 'AI/ML', 'DevOps', 'Other']
+const categories = ['video-production', 'marketing-creative', 'graphic-design', 'audio-music', 'brand-strategy', 'animation-3d', 'game-art', 'Other']
 const difficulties = ['Beginner', 'Intermediate', 'Advanced']
 
 export const CourseCreationForm = memo(function CourseCreationForm({ 
@@ -147,6 +144,7 @@ export const CourseCreationForm = memo(function CourseCreationForm({
         })
         if (!res.ok) throw new Error()
         const data = await res.json()
+        console.log(data)
         const skills: string[] = Array.isArray(data.skills_taught)
           ? data.skills_taught
               .map((x: any) => (typeof x === 'string' ? x : x?.skill))
@@ -163,6 +161,7 @@ export const CourseCreationForm = memo(function CourseCreationForm({
         let category: string | null = null
         for (const c of categories) {
           const mapped = mapApiCategory(c.category)
+          console.log(c, mapped)
           if (mapped) { category = mapped; break }
         }
         setAiSuggestions({ skills, prerequisites, category })
@@ -1055,7 +1054,7 @@ export const CourseCreationForm = memo(function CourseCreationForm({
             </SelectTrigger>
             <SelectContent>
               {categories.map(cat => (
-                <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                <SelectItem key={cat} value={cat} className='capitalize'>{cat}</SelectItem>
               ))}
             </SelectContent>
           </Select>

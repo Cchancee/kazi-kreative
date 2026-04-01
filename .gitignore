@@ -27,3 +27,10 @@ next-env.d.ts
 
 .venv/
 ml/__pycache__/
+__pycache__/
+dissertation_charts.py
+charts/
+serviceAccountKey.json
+model_evaluation.py
+ml/data/
+evaluate_learner_model.py

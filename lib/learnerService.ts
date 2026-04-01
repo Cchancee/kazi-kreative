@@ -57,12 +57,26 @@ export const learnerService = {
 
         return enrollment
       } else {
+        // Check for an existing pending request for this user + course
+        const existingSnap = await getDocs(
+          query(
+            collection(db, 'enrollmentRequests'),
+            where('userId', '==', userId),
+            where('course.id', '==', courseId),
+            where('status', '==', 'pending')
+          )
+        )
+        if (!existingSnap.empty) {
+          throw new Error('DUPLICATE_REQUEST')
+        }
+
         // Create enrollment request
         const requestRef = doc(collection(db, 'enrollmentRequests'))
         await setDoc(requestRef, {
           userId,
           userEmail,
           userName,
+          courseId,
           student,
           course,
           status: 'pending',
@@ -72,6 +86,23 @@ export const learnerService = {
     } catch (error) {
       console.error('Error enrolling in course:', error)
       throw error
+    }
+  },
+
+  // Get course IDs where this learner has a pending enrollment request
+  async getLearnerPendingRequestCourseIds(userId: string): Promise<Set<string>> {
+    try {
+      const snap = await getDocs(
+        query(
+          collection(db, 'enrollmentRequests'),
+          where('userId', '==', userId),
+          where('status', '==', 'pending')
+        )
+      )
+      return new Set(snap.docs.map((d) => d.data().course?.id).filter(Boolean))
+    } catch (error) {
+      console.error('Error getting pending requests:', error)
+      return new Set()
     }
   },
 

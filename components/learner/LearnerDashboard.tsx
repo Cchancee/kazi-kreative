@@ -11,9 +11,10 @@ import { db } from '@/lib/firebase'
 import { sanitizeSkills } from '@/lib/skillUtils'
 import {
   Flame, BookOpen, Trophy, TrendingUp, Briefcase, FileText,
-  Play, RotateCcw, Clock, CheckCircle, Sparkles,
+  Play, RotateCcw, Clock, CheckCircle,
   Search, Zap, Star, Lock, Unlock, BookMarked, GraduationCap,
-  AlertCircle, PlusCircle, Loader2,
+  AlertCircle, Brain,
+  Telescope,
 } from 'lucide-react'
 import { Loader } from '../ui/loader'
 import { MessageWidget } from '@/components/chat/MessageWidget'
@@ -116,28 +117,13 @@ function getReadinessNotifications(results: ReadinessResult[], jobs: OpenJob[]):
     .filter((result) => result.coverage > 0)
     .sort((a, b) => b.score - a.score)
     .map((result) => {
-      const normalizedCategory = normalizeText(result.category)
-      const categoryWords = normalizedCategory.split(' ').filter((word) => word.length > 2)
+      const categoryWords = normalizeText(result.category)
+        .split(' ')
+        .filter((word) => word.length > 2)
 
       const matchingJobs = jobs.filter((job) => {
-        const normalizedJobCategory = normalizeText(job.category || '')
-
-        if (normalizedJobCategory) {
-          if (normalizedJobCategory === normalizedCategory) return true
-          if (normalizedJobCategory.includes(normalizedCategory)) return true
-          if (normalizedCategory.includes(normalizedJobCategory)) return true
-        }
-
-        const text = normalizeText([
-          job.category || '',
-          job.title || '',
-          job.description || '',
-          ...(job.requiredSkills || []),
-          ...(job.skills || []),
-        ].join(' '))
-
-        const tokenMatches = categoryWords.filter((word) => text.includes(word)).length
-        return tokenMatches >= Math.min(2, categoryWords.length)
+        const text = normalizeText(`${job.title || ''} ${job.description || ''}`)
+        return categoryWords.some((word) => text.includes(word))
       })
 
       return {
@@ -355,26 +341,36 @@ function CourseCard({ course, onContinue }: { course: Course; onContinue: () => 
   )
 }
 
-function AvailableCourseCard({ course, onEnroll, isEnrolling = false }: { course: AvailableCourse; onEnroll: () => void; isEnrolling?: boolean }) {
+function AvailableCourseCard({
+  course,
+  isPending = false,
+}: {
+  course: AvailableCourse
+  isPending?: boolean
+}) {
   const diff   = getDiff(course.difficulty)
   const isAuto = course.enrollmentType === 'automatic'
 
   return (
-    <div 
+    <div
       className="bg-card rounded-2xl border-2 border-border shadow-[0_4px_0_hsl(var(--border))] flex flex-col overflow-hidden transition-all duration-150 hover:-translate-y-1 hover:shadow-[0_8px_0_hsl(var(--border))]"
     >
-      {/* Secondary accent stripe for browse cards */}
-      <div className="h-1 bg-secondary" />
+      {/* Accent stripe */}
+      <div className={`h-1 ${isPending ? 'bg-secondary' : 'bg-primary'}`} />
 
-      <div className="p-5 pt-[18px] flex flex-col gap-3 flex-1">
+      <div className="p-5 pt-4.5 flex flex-col gap-3 flex-1">
         <div className="flex items-center justify-between flex-wrap gap-1.5">
           <Chip Icon={diff.Icon} iconColor={diff.color} bg={diff.bg} label={diff.label} />
-          <Chip
-            Icon={isAuto ? Unlock : Lock}
-            iconColor={isAuto ? 'text-primary' : 'text-secondary'}
-            bg={isAuto ? 'bg-primary/10' : 'bg-secondary/10'}
-            label={isAuto ? 'Instant Access' : 'Needs Approval'}
-          />
+          {isPending ? (
+            <Chip Icon={Clock} iconColor="text-secondary" bg="bg-secondary/10" label="Pending Approval" />
+          ) : (
+            <Chip
+              Icon={isAuto ? Unlock : Lock}
+              iconColor={isAuto ? 'text-primary' : 'text-secondary'}
+              bg={isAuto ? 'bg-primary/10' : 'bg-secondary/10'}
+              label={isAuto ? 'Instant Access' : 'Needs Approval'}
+            />
+          )}
         </div>
 
         <div>
@@ -390,12 +386,11 @@ function AvailableCourseCard({ course, onEnroll, isEnrolling = false }: { course
         </p>
 
         <div className="mt-auto pt-1">
-          <PressButton onClick={onEnroll} bg="bg-primary" shadow="primary" textColor="text-white" disabled={isEnrolling}>
-            {isEnrolling
-              ? <><Loader2 size={14} className="animate-spin" /> Enrolling…</>
-              : <><PlusCircle size={14} strokeWidth={2.5} /> Enroll Now</>
-            }
-          </PressButton>
+          <a href={`/learner/courses/${course.id}`} className="block">
+            <PressButton bg="bg-primary" shadow="primary" textColor="text-white">
+              <BookOpen size={14} strokeWidth={2.5} /> View Course
+            </PressButton>
+          </a>
         </div>
       </div>
     </div>
@@ -414,7 +409,8 @@ export function LearnerDashboard() {
   const [userSkills,        setUserSkills]         = useState<string[]>([])
   const [openJobs,          setOpenJobs]           = useState<OpenJob[]>([])
   const [readinessAlerts,   setReadinessAlerts]    = useState<ReadinessNotification[]>([])
-  const [enrollingCourseId, setEnrollingCourseId]  = useState<string | null>(null)
+  const [pendingCourseIds,  setPendingCourseIds]   = useState<Set<string>>(new Set())
+  const [readinessRaw,      setReadinessRaw]        = useState<ReadinessResult[]>([])
   const { user } = useAuth()
   const router   = useRouter()
 
@@ -432,16 +428,19 @@ export function LearnerDashboard() {
     const fetchAll = async () => {
       if (!user?.id) return
       try {
-        const [enrolled, courses, applications, profileSnap, jobs] = await Promise.all([
+        const [enrolled, courses, applications, profileSnap, jobs, pendingIds] = await Promise.all([
           learnerService.getLearnerEnrollments(user.id),
           learnerService.getAvailableCourses(),
           getApplicationsByUserId(user.id),
           getDoc(doc(db, 'users', user.id)),
           getJobs({ status: 'open' }),
+          learnerService.getLearnerPendingRequestCourseIds(user.id),
         ])
+
 
         setEnrolledCourses(enrolled)
         setAvailableCourses(courses)
+        setPendingCourseIds(pendingIds)
         setOpenJobs(jobs as OpenJob[])
         const skills = profileSnap.exists() ? sanitizeSkills(profileSnap.data().skills) : []
         setUserSkills(skills)
@@ -501,6 +500,7 @@ export function LearnerDashboard() {
         const results: ReadinessResult[] = Array.isArray(data?.results) ? data.results : []
 
         if (!cancelled) {
+          setReadinessRaw(results.slice(0, 5))
           setReadinessAlerts(getReadinessNotifications(results, openJobs))
         }
       } catch (error) {
@@ -529,26 +529,6 @@ export function LearnerDashboard() {
     return list
   }, [availableCourses, enrolledCourses, searchQuery])
 
-  const handleEnrollCourse = async (courseId: string, courseTitle: string) => {
-    if (enrollingCourseId) return
-    const course = availableCourses.find(c => c.id === courseId)
-    if (!course) return
-    try {
-      setEnrollingCourseId(courseId)
-      await learnerService.enrollInCourse(user!.id, user!.email, user!.displayName, courseId, courseTitle)
-      // Refetch to get accurate enrollment data (progress, status, course sub-object)
-      const freshEnrollments = await learnerService.getLearnerEnrollments(user!.id)
-      setEnrolledCourses(freshEnrollments as unknown as Course[])
-      // For instant access courses, switch to My Courses tab
-      if (course.enrollmentType === 'automatic') {
-        handleTabChange('my-courses')
-      }
-    } catch (err) {
-      console.error('Error enrolling:', err)
-    } finally {
-      setEnrollingCourseId(null)
-    }
-  }
 
   const activeCourses    = enrolledCourses.filter(c => c.status === 'active')
   const pendingCourses   = enrolledCourses.filter(c => c.status === 'pending_approval')
@@ -559,13 +539,11 @@ export function LearnerDashboard() {
 
   const tabs = [
     { id: 'my-courses' as TabId, label: 'My Courses', Icon: BookMarked, count: enrolledCourses.length },
-    { id: 'browse'     as TabId, label: 'Discover',   Icon: Sparkles,  count: filteredAvailableCourses.length },
+    { id: 'browse'     as TabId, label: 'Discover',   Icon: Telescope,  count: filteredAvailableCourses.length },
   ]
 
   return (
-    <div className="bg-background min-h-screen font-['Nunito',sans-serif]">
-      <style>{`@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap');`}</style>
-
+    <div className="bg-background min-h-screen font-nunito">
       {user && (
         <MessageWidget
           userId={user.id}
@@ -575,7 +553,7 @@ export function LearnerDashboard() {
         />
       )}
 
-      <div className="max-w-[980px] mx-auto px-5 py-9 pb-[72px]">
+      <div className="max-w-[1400px] mx-auto px-5 py-9 pb-[72px]">
 
         {/* ── Header ── */}
         <div className="flex items-start justify-between flex-wrap gap-4 mb-8">
@@ -590,9 +568,24 @@ export function LearnerDashboard() {
 
           {/* Secondary actions — jobs & applications */}
           <div className="flex gap-2.5 flex-wrap">
+            {/* AI Insights: outlined primary */}
+            <button
+              onClick={() => router.push('/learner/insights')}
+              className="relative bg-card border-2 border-primary text-primary rounded-xl px-[18px] py-2.5 text-[13px] font-extrabold cursor-pointer shadow-[0_3px_0_hsl(var(--primary)_/_0.27)] flex items-center gap-2 font-sans transition-transform duration-150 hover:-translate-y-0.5"
+            >
+              <Brain size={15} strokeWidth={2.5} />
+              AI Insights
+              {userSkills.length > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-60" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-primary" />
+                </span>
+              )}
+            </button>
+
             {/* Browse Jobs: outlined secondary */}
-            <button 
-              onClick={() => router.push('/learner/jobs')} 
+            <button
+              onClick={() => router.push('/learner/jobs')}
               className="bg-card border-2 border-secondary text-secondary rounded-xl px-[18px] py-2.5 text-[13px] font-extrabold cursor-pointer shadow-[0_3px_0_hsl(var(--secondary)_/_0.27)] flex items-center gap-2 font-sans transition-transform duration-150 hover:-translate-y-0.5"
             >
               <Briefcase size={15} strokeWidth={2.5} />
@@ -600,8 +593,8 @@ export function LearnerDashboard() {
             </button>
 
             {/* My Applications: filled secondary */}
-            <button 
-              onClick={() => router.push('/learner/applications')} 
+            <button
+              onClick={() => router.push('/learner/applications')}
               className="bg-secondary text-white rounded-xl px-[18px] py-2.5 text-[13px] font-extrabold cursor-pointer shadow-[0_3px_0_hsl(var(--secondary))] flex items-center gap-2 font-sans transition-transform duration-150 hover:-translate-y-0.5"
             >
               <FileText size={15} strokeWidth={2.5} />
@@ -615,30 +608,64 @@ export function LearnerDashboard() {
           </div>
         </div>
 
-        {readinessAlerts.length > 0 && (
-          <div className="mb-8 bg-secondary/10 border-2 border-secondary/30 rounded-2xl p-4">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <p className="text-sm font-black text-foreground">New job opportunities match your readiness profile</p>
-                <p className="text-xs text-muted-foreground">Based on your saved course skills, we found openings in these categories:</p>
+        {(readinessAlerts.length > 0 || readinessRaw.length > 0) && (
+          <div className="mb-8 flex gap-3">
+            {readinessAlerts.length > 0 && (
+              <div className="flex-1 bg-secondary/10 border-2 border-secondary/30 rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <p className="text-sm font-black text-foreground">New job opportunities match your readiness profile</p>
+                    <p className="text-xs text-muted-foreground">Based on your saved course skills, we found openings in these categories:</p>
+                  </div>
+                  <button
+                    onClick={() => router.push('/learner/jobs')}
+                    className="bg-secondary text-white rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer shadow-[0_3px_0_hsl(var(--secondary))]"
+                  >
+                    View Jobs
+                  </button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {readinessAlerts.map((alert) => (
+                    <span
+                      key={alert.category}
+                      className="bg-card border border-border rounded-full px-3 py-1 text-xs font-bold text-foreground"
+                    >
+                      {alert.label}: {alert.matchingJobs.length} open job{alert.matchingJobs.length > 1 ? 's' : ''}
+                    </span>
+                  ))}
+                </div>
               </div>
-              <button
-                onClick={() => router.push('/learner/jobs')}
-                className="bg-secondary text-white rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer shadow-[0_3px_0_hsl(var(--secondary))]"
-              >
-                View Jobs
-              </button>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {readinessAlerts.map((alert) => (
-                <span
-                  key={alert.category}
-                  className="bg-card border border-border rounded-full px-3 py-1 text-xs font-bold text-foreground"
-                >
-                  {alert.label}: {alert.matchingJobs.length} open job{alert.matchingJobs.length > 1 ? 's' : ''}
-                </span>
-              ))}
-            </div>
+            )}
+            {readinessRaw.length > 0 && (() => {
+              const overallPct = Math.round(
+                readinessRaw.reduce((s, r) => s + r.score, 0) / readinessRaw.length * 100
+              )
+              const topStrength = readinessRaw.find(r => r.score >= 0.65)
+              return (
+                <div className="flex-1 bg-card border-2 border-primary/30 rounded-2xl shadow-[0_4px_0_hsl(var(--primary)_/_0.18)] p-4 flex items-center gap-4 flex-wrap">
+                  <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                    <Brain size={20} className="text-primary" strokeWidth={2.5} />
+                  </div>
+                  <div className="flex-1 min-w-[160px]">
+                    <div className="text-[13px] font-black text-foreground flex items-center gap-1.5">
+                      AI Insights Ready
+                      <span className="inline-flex h-1.5 w-1.5 rounded-full bg-primary animate-pulse" />
+                    </div>
+                    <div className="text-xs text-muted-foreground font-semibold mt-0.5">
+                      {topStrength
+                        ? `Strong in ${topStrength.category.split('-').map((p: string) => p.charAt(0).toUpperCase() + p.slice(1)).join(' ')} · ${overallPct}% overall readiness`
+                        : `${overallPct}% overall readiness · see your growth areas`}
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => router.push('/learner/insights')}
+                    className="bg-primary text-white rounded-xl px-4 py-2 text-[12px] font-extrabold cursor-pointer shadow-[0_3px_0_hsl(var(--primary))] flex items-center gap-1.5 whitespace-nowrap hover:-translate-y-0.5 transition-transform duration-150"
+                  >
+                    View Full Insights
+                  </button>
+                </div>
+              )
+            })()}
           </div>
         )}
 
@@ -792,7 +819,11 @@ export function LearnerDashboard() {
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] gap-4">
                 {filteredAvailableCourses.map(course => (
-                  <AvailableCourseCard key={course.id} course={course} onEnroll={() => handleEnrollCourse(course.id, course.title)} isEnrolling={enrollingCourseId === course.id} />
+                  <AvailableCourseCard
+                    key={course.id}
+                    course={course}
+                    isPending={pendingCourseIds.has(course.id)}
+                  />
                 ))}
               </div>
             )}

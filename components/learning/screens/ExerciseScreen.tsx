@@ -8,6 +8,8 @@
   import { useLearning } from '@/context/LearningContext'
   import { checkAnswer, isAnswerComplete } from '@/lib/questionValidator'
   import type { Question } from '@/types'
+  import { useAuth } from '@/context/AuthContext'
+  import { logLearningEvent } from '@/lib/learningLogService'
 
   interface ExerciseScreenProps {
     screenId: string
@@ -35,6 +37,7 @@
     savedAnswer,
   }) => {
     const { recordAnswer, session } = useLearning()
+    const { user } = useAuth()
     const [answer, setAnswer] = useState<any>(null)
     const [isAnswered, setIsAnswered] = useState(false)
     const [isCorrect, setIsCorrect] = useState(false)
@@ -75,6 +78,22 @@
         selectedValue: typeof answer !== 'number' ? answer : undefined,
         answeredAt: new Date(),
       })
+
+      // Log exercise submission for ML model
+      if (user && session) {
+        void logLearningEvent({
+          userId: user.id,
+          courseId: session.courseId,
+          chapterId: session.chapterId,
+          exerciseId: question.id,
+          event: 'exercise_submitted',
+          correct,
+          score: correct ? 100 : 0,
+          maxScore: 100,
+          screenIndex: session.currentScreenIndex,
+          totalScreens: session.totalScreens,
+        })
+      }
     }
 
     return (

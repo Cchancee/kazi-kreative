@@ -88,7 +88,7 @@ export function CourseManagement() {
 
     try {
       if (editingCourse) {
-        await updateCourse(editingCourse.id, values)
+        await updateCourse(editingCourse.id, values, user.id)
       } else {
         await createCourse(user.id, values)
       }
@@ -116,7 +116,7 @@ export function CourseManagement() {
   const handleDelete = async (courseId: string) => {
     if (confirm('Are you sure you want to delete this course?')) {
       try {
-        await deleteCourse(courseId, user!.role)
+        await deleteCourse(courseId, user!.role, user!.id)
         await loadCourses()
       } catch (error) {
         console.error('Failed to delete course:', error)

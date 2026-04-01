@@ -10,6 +10,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/context/AuthContext'
+import { db } from '@/lib/firebase'
+import { collection, addDoc, query, where, getDocs, serverTimestamp } from 'firebase/firestore'
+import { adminService } from '@/lib/adminService'
 
 interface RoleRequestFormProps {
   role: 'trainer' | 'recruiter'
@@ -33,7 +36,7 @@ export function RoleRequestForm({
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
   const { toast } = useToast()
-  const { firebaseUser } = useAuth()
+  const { user, firebaseUser } = useAuth()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,26 +50,39 @@ export function RoleRequestForm({
     }
 
     try {
-      const token = await firebaseUser.getIdToken()
-      const response = await fetch(`${process.env.NEXT_PUBLIC_ML_SERVICE_URL}/roles/request`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          requestedRole: role,
-          description,
-          ...(role === 'trainer' && { qualifications }),
-          ...(role === 'recruiter' && { company })
-        })
+      // Check for existing pending application
+      const existingQ = query(
+        collection(db, 'roleApplications'),
+        where('userId', '==', firebaseUser.uid),
+        where('status', '==', 'pending')
+      )
+      const existingSnap = await getDocs(existingQ)
+      if (!existingSnap.empty) {
+        throw new Error('You already have a pending role application. Please wait for it to be reviewed.')
+      }
+
+      // Save to Firestore
+      await addDoc(collection(db, 'roleApplications'), {
+        userId: firebaseUser.uid,
+        userEmail: user?.email || firebaseUser.email || '',
+        userName: user?.displayName || firebaseUser.displayName || '',
+        requestedRole: role,
+        description,
+        ...(role === 'trainer' && { qualifications }),
+        ...(role === 'recruiter' && { company }),
+        status: 'pending',
+        createdAt: serverTimestamp(),
       })
 
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to submit request')
-      }
+      // Fire-and-forget activity log
+      adminService.logUserActivity(
+        firebaseUser.uid,
+        user?.email || firebaseUser.email || '',
+        'role_application_submitted',
+        'roleApplication',
+        role,
+        { requestedRole: role }
+      ).catch(console.error)
 
       setSuccess(true)
       toast({

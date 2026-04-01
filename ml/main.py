@@ -13,6 +13,7 @@ app = FastAPI(title="Kazi ML Service - Job Readiness + Skill Extractor")
 origins = [
     "http://localhost:3000",
     "https://kazi-ml.onrender.com",
+    "https://kazi-kreative.onrender.com",
 ]
 
 app.add_middleware(
@@ -25,6 +26,7 @@ app.add_middleware(
 
 ART_DIR = Path(__file__).parent / "artifacts"
 SKILL_DIR = Path(__file__).parent / "artifacts_skill_extractor"
+LEARNER_DIR = Path(__file__).parent / "artifacts_learner"
 
 # --- Load readiness artifacts ---
 model = joblib.load(ART_DIR / "readiness_logreg.joblib")
@@ -39,6 +41,14 @@ mlb = joblib.load(SKILL_DIR / "mlb_skills.joblib")
 skill_clf = joblib.load(SKILL_DIR / "ovr_logreg_multilabel.joblib")
 
 skill_to_idx = {s: i for i, s in enumerate(all_skills)}
+
+# --- Load learner risk model (optional — only available after training) ---
+try:
+    learner_risk_model = joblib.load(LEARNER_DIR / "learner_risk_model.joblib")
+    _learner_model_ready = True
+except FileNotFoundError:
+    learner_risk_model = None
+    _learner_model_ready = False
 
 # -----------------------
 # Helpers / Core functions
@@ -194,6 +204,112 @@ def extract_skills(req: SkillExtractRequest):
     text = f"{req.job_title} {req.category} {req.job_description}"
     picked = predict_skills_from_text(text, top_k=req.top_k, threshold=req.threshold)
     return {"skills": picked}
+
+class LearnerPredictRequest(BaseModel):
+    progress_pct: float = 0.0        # 0-100  overall course progress
+    avg_score: float = 0.0           # 0-100  average exercise score (0 if none yet)
+    submission_rate: float = 0.0     # 0-1    exercises submitted / total exercises
+    days_active: int = 0             # unique days with any learning activity
+    total_interactions: int = 0      # total completed modules/lessons
+    weeks_enrolled: float = 0.0      # weeks since first enrollment
+
+class InsightsRequest(BaseModel):
+    user_skills: List[str]
+    top_n: int = 5
+
+@app.post("/learner/predict")
+def learner_predict(req: LearnerPredictRequest):
+    if not _learner_model_ready:
+        return {
+            "error": "Learner model not trained yet. Run train_learner_model.py first.",
+            "model_ready": False,
+        }
+
+    X = np.array([[
+        min(max(req.progress_pct, 0), 100),
+        min(max(req.avg_score, 0), 100),
+        min(max(req.submission_rate, 0), 1),
+        max(req.days_active, 0),
+        max(req.total_interactions, 0),
+        max(req.weeks_enrolled, 0),
+    ]])
+
+    prob_at_risk = float(learner_risk_model.predict_proba(X)[0, 1])
+    prob_on_track = 1.0 - prob_at_risk
+
+    if prob_at_risk >= 0.65:
+        risk_level = "high"
+        message = "Your activity patterns suggest you may be struggling. Try to engage more consistently and submit exercises regularly."
+    elif prob_at_risk >= 0.40:
+        risk_level = "medium"
+        message = "You're making progress but there's room to improve. Stay consistent and aim to complete exercises."
+    else:
+        risk_level = "low"
+        message = "You're on track. Keep up the great work and maintain your momentum."
+
+    key_factors = []
+    if req.progress_pct < 30:
+        key_factors.append("Low course progress")
+    if 0 < req.avg_score < 50:
+        key_factors.append("Low exercise scores")
+    if req.submission_rate < 0.4:
+        key_factors.append("Few exercises submitted")
+    if req.days_active < 5:
+        key_factors.append("Infrequent learning activity")
+    if req.weeks_enrolled > 4 and req.progress_pct < 20:
+        key_factors.append("Slow progression relative to time enrolled")
+
+    return {
+        "model_ready": True,
+        "risk_level": risk_level,
+        "probability_at_risk": round(prob_at_risk, 3),
+        "probability_on_track": round(prob_on_track, 3),
+        "message": message,
+        "key_factors": key_factors,
+    }
+
+@app.post("/insights")
+def get_insights(req: InsightsRequest):
+    if not req.user_skills:
+        return {
+            "strengths": [],
+            "growth_areas": [],
+            "top_missing_skills": [],
+            "overall_readiness": 0.0,
+            "all_categories": [],
+        }
+
+    all_results = []
+    for c in categories:
+        score = compute_readiness(req.user_skills, c)
+        cov = coverage_ratio(req.user_skills, c)
+        all_results.append({"category": c, "score": score, "coverage": cov})
+    all_results.sort(key=lambda x: x["score"], reverse=True)
+
+    strengths = [r for r in all_results if r["score"] >= 0.65][:3]
+
+    growth_areas = []
+    for r in all_results:
+        if r["score"] < 0.65 and len(growth_areas) < req.top_n:
+            missing = compute_missing_skills(req.user_skills, r["category"], top_m=5)
+            growth_areas.append({**r, "missing_skills": missing})
+
+    skill_freq: dict = {}
+    for cat in all_results[:req.top_n]:
+        for s in compute_missing_skills(req.user_skills, cat["category"], top_m=10):
+            skill_freq[s] = skill_freq.get(s, 0) + 1
+    top_missing = sorted(skill_freq.keys(), key=lambda s: -skill_freq[s])[:10]
+
+    top_n = min(req.top_n, len(all_results))
+    overall = sum(r["score"] for r in all_results[:top_n]) / top_n if top_n > 0 else 0.0
+
+    return {
+        "strengths": strengths,
+        "growth_areas": growth_areas,
+        "top_missing_skills": top_missing,
+        "overall_readiness": round(overall, 3),
+        "all_categories": all_results[:req.top_n],
+    }
 
 @app.post("/courses/analyze")
 def courses_analyze(req: CourseAnalyzeRequest):

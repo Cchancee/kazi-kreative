@@ -257,6 +257,40 @@ export interface ProjectShowcase {
   createdAt: Date
 }
 
+// Public profile visible to everyone (GitHub-style)
+export interface UserPublicProfile {
+  userId: string
+  bio: string
+  headline: string
+  location: string
+  website?: string
+  github?: string
+  linkedin?: string
+  twitter?: string
+  // Visibility toggles
+  showEmail: boolean
+  showProjects: boolean
+  showSkills: boolean
+  isPublicProfile: boolean
+  updatedAt?: Date
+}
+
+// Portfolio project (stored under userPublicProfiles/{userId}/projects)
+export interface Project {
+  id?: string
+  userId: string
+  title: string
+  description: string
+  thumbnail?: string
+  link?: string
+  isPhysical: boolean   // if true, no URL needed — use contacts instead
+  contacts?: string     // email/phone for physical projects
+  skills: string[]
+  termsAgreed: boolean
+  createdAt?: Date
+  updatedAt?: Date
+}
+
 export interface SkillEndorsement {
   id: string
   portfolioId: string
@@ -362,6 +396,27 @@ export interface Conversation {
   updatedAt: Date
 }
 
+// Trainer Report (learner reports a trainer to registrar)
+export interface TrainerReport {
+  id?: string
+  learnerId: string
+  learnerName: string
+  learnerEmail: string
+  trainerId: string
+  trainerName: string
+  courseId: string
+  courseTitle: string
+  reason: 'inappropriate_content' | 'harassment' | 'misinformation' | 'unprofessional' | 'other'
+  description: string
+  proofUrls: string[]
+  status: 'pending' | 'investigating' | 'resolved' | 'dismissed'
+  registrarResponse?: string
+  registrarId?: string
+  registrarName?: string
+  createdAt?: Date
+  resolvedAt?: Date
+}
+
 // Activity Log types
 export interface ActivityLog {
   id: string
@@ -382,4 +437,38 @@ export interface SystemLog {
   message: string
   details?: Record<string, any>
   timestamp: Date
+}
+
+// Learning event log — used to train the student insight / recommendation model
+export type LearningEventType =
+  | 'lesson_started'
+  | 'lesson_completed'
+  | 'lesson_viewed'        // scroll/time-on-screen
+  | 'exercise_started'
+  | 'exercise_submitted'
+  | 'exercise_retry'
+  | 'hint_used'
+  | 'screen_changed'
+  | 'session_started'
+  | 'session_ended'
+
+export interface LearningLog {
+  id?: string
+  userId: string
+  courseId: string
+  chapterId: string
+  moduleId?: string
+  exerciseId?: string
+  event: LearningEventType
+  score?: number              // 0-100 for exercise submissions
+  maxScore?: number
+  timeSpentSeconds?: number   // time on current screen / in session
+  attempts?: number           // cumulative attempts for this exercise
+  correct?: boolean           // true/false for single answer
+  difficulty?: string         // beginner | intermediate | advanced
+  skillsTags?: string[]       // skills covered by this content
+  sessionId?: string          // groups events from the same learning session
+  screenIndex?: number        // which screen in the chapter
+  totalScreens?: number
+  createdAt?: Date
 }

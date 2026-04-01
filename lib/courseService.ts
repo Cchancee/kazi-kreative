@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { Course, Chapter, Lesson, UserProgress, Module, Exercise, LessonContent } from '@/types'
+import { adminService } from '@/lib/adminService'
 
 // Course management
 export async function createCourse(
@@ -33,6 +34,15 @@ export async function createCourse(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   })
+
+  adminService.logUserActivity(
+    trainerId,
+    '',
+    'course_created',
+    'course',
+    course.id,
+    { title: courseData.title, category: courseData.category }
+  ).catch(console.error)
 
   return course
 }
@@ -91,31 +101,51 @@ export async function getAllCourses(filters?: {
 
 export async function updateCourse(
   courseId: string,
-  updates: Partial<Omit<Course, 'id' | 'createdAt'>>
+  updates: Partial<Omit<Course, 'id' | 'createdAt'>>,
+  userId?: string
 ): Promise<void> {
   await updateDoc(doc(db, 'courses', courseId), {
     ...updates,
     updatedAt: serverTimestamp(),
   })
+
+  if (userId) {
+    const action = updates.status === 'published'
+      ? 'course_published'
+      : updates.status === 'pending_review'
+      ? 'course_submitted_for_review'
+      : 'course_updated'
+    adminService.logUserActivity(
+      userId, '', action, 'course', courseId,
+      { ...(updates.title && { title: updates.title }), ...(updates.status && { status: updates.status }) }
+    ).catch(console.error)
+  }
 }
 
 // Delete a course (only if in draft)
-  export async function deleteCourse(courseId: string, role?: string): Promise<void> {
-    const courseRef = doc(db, 'courses', courseId)
-    const courseDoc = await getDoc(courseRef)
+export async function deleteCourse(courseId: string, role?: string, userId?: string): Promise<void> {
+  const courseRef = doc(db, 'courses', courseId)
+  const courseDoc = await getDoc(courseRef)
 
-    if (!courseDoc.exists()) {
-      throw new Error('Course not found')
-    }
-
-    const data = courseDoc.data()
-
-    if (data.status !== 'draft' || (role !== 'learner' && role !== 'trainer')) {
-      throw new Error('Can only delete courses in draft status')
-    }
-
-    await deleteDoc(courseRef)
+  if (!courseDoc.exists()) {
+    throw new Error('Course not found')
   }
+
+  const data = courseDoc.data()
+
+  if (data.status !== 'draft' || (role !== 'learner' && role !== 'trainer')) {
+    throw new Error('Can only delete courses in draft status')
+  }
+
+  await deleteDoc(courseRef)
+
+  if (userId) {
+    adminService.logUserActivity(
+      userId, '', 'course_deleted', 'course', courseId,
+      { title: data.title }
+    ).catch(console.error)
+  }
+}
 
 // Chapter management
 export async function createChapter(
@@ -138,24 +168,6 @@ export async function createChapter(
   return chapter
 }
 
-export async function getChapters(courseId: string): Promise<Chapter[]> {
-  const q = query(collection(db, 'chapters'), where('courseId', '==', courseId))
-  const snapshot = await getDocs(q)
-
-  return snapshot.docs.map((doc) => {
-    const data = doc.data()
-    return {
-      id: doc.id,
-      courseId: data.courseId,
-      title: data.title,
-      description: data.description,
-      order: data.order,
-      locked: data.locked,
-      completed: data.completed,
-      createdAt: data.createdAt?.toDate() || new Date(),
-    }
-  })
-}
 
 // Lesson management
 export async function createLesson(
@@ -369,7 +381,8 @@ export async function calculateCourseProgress(
   userId: string,
   courseId: string
 ): Promise<number> {
-  const chapters = await getChapters(courseId)
+  const courseDoc = await getDoc(doc(db, 'courses', courseId))
+  const chapters: { id: string }[] = courseDoc.exists() ? (courseDoc.data().chapters || []) : []
   if (chapters.length === 0) return 0
 
   let totalModules = 0

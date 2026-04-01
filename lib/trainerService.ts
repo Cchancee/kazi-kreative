@@ -14,6 +14,7 @@ import {
 import { db } from '@/lib/firebase'
 import { Course, Chapter, Lesson, Message, Enrollment, User } from '@/types'
 import { sanitizeSkills } from '@/lib/skillUtils'
+import { adminService } from '@/lib/adminService'
 
 // Trainer course and student management
 export const trainerService = {
@@ -101,7 +102,8 @@ export const trainerService = {
   // Update course details
   async updateCourse(
     courseId: string,
-    updates: Partial<Omit<Course, 'id' | 'createdAt' | 'trainerId' | 'status'>>
+    updates: Partial<Omit<Course, 'id' | 'createdAt' | 'trainerId' | 'status'>>,
+    userId?: string
   ): Promise<void> {
     try {
       const normalizedUpdates: Record<string, unknown> = {
@@ -116,6 +118,13 @@ export const trainerService = {
         ...normalizedUpdates,
         updatedAt: serverTimestamp(),
       })
+
+      if (userId) {
+        adminService.logUserActivity(
+          userId, '', 'course_updated', 'course', courseId,
+          { ...(updates.title && { title: updates.title }) }
+        ).catch(console.error)
+      }
     } catch (error) {
       console.error('Error updating course:', error)
       throw error
@@ -211,7 +220,8 @@ export const trainerService = {
   async reviewEnrollmentRequest(
     requestId: string,
     approved: boolean,
-    rejectionReason?: string
+    rejectionReason?: string,
+    trainerId?: string
   ): Promise<void> {
     try {
       const requestRef = doc(db, 'enrollmentRequests', requestId)
@@ -223,18 +233,21 @@ export const trainerService = {
         const enrollmentRef = doc(collection(db, 'enrollments'))
         await setDoc(enrollmentRef, {
           userId: requestData?.userId,
-          courseId: requestData?.courseId,
+          courseId: requestData?.course?.id || requestData?.courseId,
+          course: requestData?.course,
+          student: requestData?.student,
           status: 'active',
           progress: 0,
           enrolledAt: serverTimestamp(),
           approvedAt: serverTimestamp(),
-          approvedBy: 'trainer', // In real app, get current user ID
+          approvedBy: trainerId || 'trainer',
         })
 
         // Update request
         await updateDoc(requestRef, {
           status: 'approved',
           reviewedAt: serverTimestamp(),
+          reviewedBy: trainerId || 'trainer',
         })
       } else {
         // Reject request
@@ -242,6 +255,7 @@ export const trainerService = {
           status: 'rejected',
           rejectionReason: rejectionReason || null,
           reviewedAt: serverTimestamp(),
+          reviewedBy: trainerId || 'trainer',
         })
       }
     } catch (error) {

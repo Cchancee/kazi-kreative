@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  deleteDoc,
   getDoc,
   getDocs,
   query,
@@ -11,14 +12,14 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase'
 import { Course, Enrollment, EnrollmentRequest } from '@/types'
+import { adminService } from '@/lib/adminService'
 
 // Registrar course review and enrollment management
 export const registrarService = {
   // Get all pending course submissions
-  async getPendingCourseSubmissions(): Promise<Course[]> {
+  async getCourses(): Promise<Course[]> {
     try {
-      const q = query(collection(db, 'courses'), where('status', '==', 'pending_review'))
-      const snapshot = await getDocs(q)
+      const snapshot = await getDocs(collection(db, 'courses'))
 
       return snapshot.docs.map((doc) => {
         const data = doc.data()
@@ -104,7 +105,7 @@ export const registrarService = {
   },
 
   // Approve enrollment request
-  async approveEnrollmentRequest(requestId: string): Promise<void> {
+  async approveEnrollmentRequest(requestId: string, registrarId: string ): Promise<void> {
     try {
       const requestRef = doc(db, 'enrollmentRequests', requestId)
       const requestDoc = await getDoc(requestRef)
@@ -115,11 +116,12 @@ export const registrarService = {
       await setDoc(enrollmentRef, {
         userId: requestData?.userId,
         course: requestData?.course,
+        student: requestData?.student,
         status: 'active',
         progress: 0,
         enrolledAt: serverTimestamp(),
         approvedAt: serverTimestamp(),
-        approvedBy: 'registrar',
+        approvedBy: registrarId,
       })
 
       // Update request
@@ -322,6 +324,25 @@ export const registrarService = {
       } as Course
     } catch (error) {
       console.error('Error getting course:', error)
+      throw error
+    }
+  },
+
+  // Delete a course
+  async deleteCourse(courseId: string, registrarId?: string): Promise<void> {
+    try {
+      const courseRef = doc(db, 'courses', courseId)
+      const courseDoc = await getDoc(courseRef)
+      const courseTitle = courseDoc.exists() ? courseDoc.data().title : undefined
+      await deleteDoc(courseRef)
+      if (registrarId) {
+        adminService.logUserActivity(
+          registrarId, '', 'course_deleted', 'course', courseId,
+          { ...(courseTitle && { title: courseTitle }), deletedBy: 'registrar' }
+        ).catch(console.error)
+      }
+    } catch (error) {
+      console.error('Error deleting course:', error)
       throw error
     }
   },

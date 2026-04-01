@@ -34,6 +34,14 @@ export interface CourseChatThread {
   updatedAt: Date | null
 }
 
+export interface ChatAttachment {
+  type: 'image' | 'document' | 'screen'
+  url?: string      // Cloudinary URL for image/document
+  path?: string     // App route path for screen captures
+  name?: string     // Original filename or screen label
+  mimeType?: string
+}
+
 export interface CourseChatMessage {
   id: string
   chatId: string
@@ -42,6 +50,7 @@ export interface CourseChatMessage {
   senderName: string
   recipientId: string
   content: string
+  attachments?: ChatAttachment[]
   isRead: boolean
   readAt: Date | null
   createdAt: Date | null
@@ -62,6 +71,7 @@ interface SendCourseChatMessageInput extends EnsureCourseChatInput {
   senderName: string
   recipientId: string
   content: string
+  attachments?: ChatAttachment[]
 }
 
 const timestampToDate = (value: unknown): Date | null => {
@@ -100,6 +110,7 @@ const mapMessage = (id: string, data: Record<string, unknown>): CourseChatMessag
     senderName: String(data.senderName || 'User'),
     recipientId: String(data.recipientId || ''),
     content: String(data.content || ''),
+    attachments: Array.isArray(data.attachments) ? data.attachments as ChatAttachment[] : undefined,
     isRead: Boolean(data.isRead),
     readAt: timestampToDate(data.readAt),
     createdAt: timestampToDate(data.createdAt),
@@ -160,12 +171,21 @@ export async function ensureCourseChatThread(input: EnsureCourseChatInput): Prom
 
 export async function sendCourseChatMessage(input: SendCourseChatMessageInput): Promise<string> {
   const content = input.content.trim()
-  if (!content) return getCourseChatId(input.courseId, input.learnerId)
+  const hasAttachments = input.attachments && input.attachments.length > 0
+  if (!content && !hasAttachments) return getCourseChatId(input.courseId, input.learnerId)
 
   const chatId = await ensureCourseChatThread(input)
   const chatRef = doc(db, 'courseChats', chatId)
   const messageRef = doc(collection(chatRef, 'messages'))
   const batch = writeBatch(db)
+
+  const previewLabel = hasAttachments
+    ? input.attachments![0].type === 'screen'
+      ? '📍 Screen attached'
+      : input.attachments![0].type === 'image'
+      ? '🖼️ Image'
+      : '📎 File'
+    : content
 
   batch.set(messageRef, {
     chatId,
@@ -174,6 +194,7 @@ export async function sendCourseChatMessage(input: SendCourseChatMessageInput): 
     senderName: input.senderName,
     recipientId: input.recipientId,
     content,
+    ...(hasAttachments ? { attachments: input.attachments } : {}),
     isRead: false,
     readAt: null,
     createdAt: serverTimestamp(),
@@ -184,7 +205,7 @@ export async function sendCourseChatMessage(input: SendCourseChatMessageInput): 
     courseTitle: input.courseTitle,
     learnerName: input.learnerName,
     trainerName: input.trainerName,
-    lastMessage: content,
+    lastMessage: content || previewLabel,
     lastMessageSenderId: input.senderId,
     lastMessageAt: serverTimestamp(),
     updatedAt: serverTimestamp(),

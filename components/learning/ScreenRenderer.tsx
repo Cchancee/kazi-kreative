@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState } from 'react'
+import { Eye } from 'lucide-react'
 import { useLearning, ScreenContent } from '@/context/LearningContext'
 import { useLearningNavigation } from '@/hooks/useLearningNavigation'
 import { LessonScreen } from './screens/LessonScreen'
@@ -16,11 +17,13 @@ import { useAuth } from '@/context/AuthContext'
 interface ScreenRendererProps {
   onChapterComplete?: () => void
   onExit?: () => void
+  previewMode?: boolean
 }
 
 export const ScreenRenderer: React.FC<ScreenRendererProps> = ({
   onChapterComplete,
   onExit,
+  previewMode = false,
 }) => {
   const { user } = useAuth()
   const { session, nextScreen, previousScreen, canGoNext, completeChapter, markScreenComplete } = useLearning()
@@ -31,8 +34,7 @@ export const ScreenRenderer: React.FC<ScreenRendererProps> = ({
 
    const handleExitConfirm = async () => {
     setShowExitDialog(false)
-    // Save current progress before exiting
-    if (user && session) {
+    if (user && session && !previewMode) {
       await learningService.saveScreenProgress(
         user.id,
         session.chapterId,
@@ -55,11 +57,10 @@ export const ScreenRenderer: React.FC<ScreenRendererProps> = ({
   }
 
   const handleScreenComplete = async () => {
-    // Mark screen as complete and save progress
     const currentScreen = session.screens[session.currentScreenIndex]
     markScreenComplete(currentScreen.id)
-    
-    if (user) {
+
+    if (user && !previewMode) {
       await learningService.saveScreenProgress(
         user.id,
         session.chapterId,
@@ -86,7 +87,7 @@ export const ScreenRenderer: React.FC<ScreenRendererProps> = ({
         ? Math.round((correctAnswers / totalAnswers) * 100)
         : 100
 
-    if (user) {
+    if (user && !previewMode) {
       try {
         await learningService.saveChapterCompletion(user.id, session.chapterId, score, session.courseId)
       } catch (error) {
@@ -166,6 +167,12 @@ export const ScreenRenderer: React.FC<ScreenRendererProps> = ({
 
   return (
     <div className="relative w-full">
+      {previewMode && (
+        <div className="fixed top-0 inset-x-0 z-60 flex items-center justify-center gap-2 bg-amber-500 text-white text-xs font-bold py-1.5 px-4">
+          <Eye className="w-3.5 h-3.5" />
+          Preview Mode — progress and scores are not saved
+        </div>
+      )}
       {/* Step Counter - Fixed Position */}
       <ExitConfirmationDialog
           isOpen={showExitDialog}
@@ -238,7 +245,7 @@ export const ScreenRenderer: React.FC<ScreenRendererProps> = ({
             setIsNavigating(true)
             try {
               await handleScreenComplete()
-              if (!session.isReviewMode && user && session.answers[currentScreen.id]) {
+              if (!session.isReviewMode && !previewMode && user && session.answers[currentScreen.id]) {
                 const answer = session.answers[currentScreen.id]
                 await learningService.saveExerciseAnswer(
                   user.id,

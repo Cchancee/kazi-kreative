@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
 import { useState } from 'react'
-import { Loader2, Mail, Lock, ArrowRight } from 'lucide-react'
+import { Loader2, Mail, Lock, ArrowRight, Eye } from 'lucide-react'
 import { toast } from 'sonner'
 
 const loginSchema = z.object({
@@ -118,6 +118,7 @@ export function LoginForm({ onSwitchMode, onForgotPassword }: LoginFormProps) {
                 <FormControl>
                   <div className="relative">
                     <Input
+                      id="password" 
                       placeholder="••••••••"
                       type="password"
                       className={`h-12 pl-4 pr-4 rounded-xl border-2 transition-all ${
@@ -128,6 +129,15 @@ export function LoginForm({ onSwitchMode, onForgotPassword }: LoginFormProps) {
                       onFocus={() => setFocusedField('password')}
                       {...field}
                     />
+                    <Eye
+                      className="absolute right-3 top-1/2 transform -translate-y-1/2 w-4 h-4 cursor-pointer"
+                      onClick={() => {
+                        const input = document.getElementById(
+                          'password',
+                        ) as HTMLInputElement
+                        input.type = input.type === 'password' ? 'text' : 'password'
+                      }}
+                    />
                   </div>
                 </FormControl>
                 <FormMessage className="text-xs" />
@@ -135,16 +145,7 @@ export function LoginForm({ onSwitchMode, onForgotPassword }: LoginFormProps) {
             )}
           />
 
-          <div className="flex items-center justify-between text-sm font-nunito">
-            <label className="flex items-center gap-2 cursor-pointer group">
-              <input
-                type="checkbox"
-                className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
-              />
-              <span className="text-muted-foreground group-hover:text-foreground transition-colors">
-                Remember me
-              </span>
-            </label>
+          <div className="flex items-center justify-end text-sm font-nunito">
             <button
               type="button"
               onClick={onForgotPassword}
@@ -153,6 +154,14 @@ export function LoginForm({ onSwitchMode, onForgotPassword }: LoginFormProps) {
               Forgot password?
             </button>
           </div>
+
+          <p className="text-xs text-muted-foreground font-nunito leading-relaxed">
+            By signing in you agree to our{' '}
+            <a href="/terms" className="text-primary font-semibold hover:underline">
+              Terms &amp; Conditions
+            </a>
+            .
+          </p>
 
           <Button
             type="submit"

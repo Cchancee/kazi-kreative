@@ -279,7 +279,9 @@ export const adminService = {
   async reviewRoleApplication(
     applicationId: string,
     approved: boolean,
-    rejectionReason?: string
+    rejectionReason?: string,
+    adminId?: string,
+    adminEmail?: string
   ): Promise<void> {
     try {
       const appRef = doc(db, 'roleApplications', applicationId)
@@ -287,17 +289,17 @@ export const adminService = {
       const appData = appDoc.data()
 
       if (approved) {
-        // Update user role
+        // Update user role to the requested role
         await updateDoc(doc(db, 'users', appData?.userId), {
           role: appData?.requestedRole,
           updatedAt: serverTimestamp(),
         })
 
-        // Update application
+        // Update application status
         await updateDoc(appRef, {
           status: 'approved',
           reviewedAt: serverTimestamp(),
-          reviewedBy: 'admin',
+          reviewedBy: adminId || 'admin',
         })
       } else {
         // Reject application
@@ -305,17 +307,18 @@ export const adminService = {
           status: 'rejected',
           rejectionReason: rejectionReason || 'Rejected',
           reviewedAt: serverTimestamp(),
-          reviewedBy: 'admin',
+          reviewedBy: adminId || 'admin',
         })
       }
 
-      // Log the action
+      // Log the action with real admin info
       await this.logUserActivity(
-        'admin',
-        'admin@system.local',
+        adminId || 'admin',
+        adminEmail || '',
         approved ? 'role_approved' : 'role_rejected',
         'roleApplication',
-        applicationId
+        applicationId,
+        { targetUserId: appData?.userId, requestedRole: appData?.requestedRole }
       )
     } catch (error) {
       console.error('Error reviewing role application:', error)

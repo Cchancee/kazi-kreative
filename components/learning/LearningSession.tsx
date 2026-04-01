@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ChapterTree } from '@/components/learning/ChapterTree'
 import { LessonLauncher } from '@/components/learning/LessonLauncher'
 import { ScreenRenderer } from '@/components/learning/ScreenRenderer'
@@ -8,6 +8,7 @@ import { LearningProvider, useLearning, ScreenContent } from '@/context/Learning
 import { learningService } from '@/lib/learningService'
 import { Chapter } from '@/types'
 import { useAuth } from '@/context/AuthContext'
+import { logLearningEvent, generateSessionId } from '@/lib/learningLogService'
 
 type ViewState = 'chapters' | 'launcher' | 'learning'
 
@@ -25,6 +26,9 @@ interface LearningSessionProps {
   courseId?: string
   onExit?: () => void
   onChapterComplete?: () => void | Promise<void>
+  previewMode?: boolean
+  /** When coming from a shared screen link, start at this screen index */
+  deepLinkScreenIndex?: number
 }
 
 const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
@@ -32,9 +36,11 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
     initialChapter,
     courseId = 'default-course',
     onExit,
+    previewMode = false,
+    deepLinkScreenIndex,
   } = props
   const { user } = useAuth()
-  const { startChapter, resetSession } = useLearning()
+  const { startChapter, resetSession, session } = useLearning()
 
   const [viewState, setViewState] = useState<ViewState>(
     initialChapter ? 'launcher' : 'chapters'
@@ -43,6 +49,25 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
   const [selectedChapter, setSelectedChapter] = useState<any>(null)
   const [loading, setLoading] = useState(initialChapter ? false : true)
   const [error, setError] = useState<string | null>(null)
+  const sessionIdRef = useRef<string>('')
+  const sessionStartRef = useRef<number>(0)
+
+  // ── When arriving from a deep link, skip the launcher and go straight into learning ──
+  useEffect(() => {
+    if (viewState === 'launcher' && selectedChapter && deepLinkScreenIndex !== undefined) {
+      void handleStartLearning()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewState, selectedChapter, deepLinkScreenIndex])
+
+  // ── Sync current screen to URL params so sharing/attaching captures the exact screen ──
+  useEffect(() => {
+    if (!session || viewState !== 'learning') return
+    const url = new URL(window.location.href)
+    url.searchParams.set('chapter', session.chapterId)
+    url.searchParams.set('screen', String(session.currentScreenIndex))
+    window.history.replaceState(null, '', url.toString())
+  }, [session?.chapterId, session?.currentScreenIndex, viewState])
 
   useEffect(() => {
     if (initialChapter) {
@@ -136,18 +161,30 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
     // Determine if this is review mode (chapter already completed)
     const isReviewMode = selectedChapter.completed
 
-    // Load saved progress/answers
+    // Load saved progress/answers (skipped in preview mode)
     let resumeFromIndex = 0
     let savedAnswers: Record<string, any> = {}
 
-    if (user) {
+    if (user && !previewMode) {
       const progress = await learningService.getUserChapterProgress(user.id, selectedChapter.id)
-      resumeFromIndex = isReviewMode ? 0 : progress.lastScreenIndex || 0
-      
-      // If in review mode, fetch saved answers
+      // deepLinkScreenIndex takes priority (coming from a shared screen link)
+      resumeFromIndex = deepLinkScreenIndex ?? (isReviewMode ? 0 : progress.lastScreenIndex || 0)
+
       if (isReviewMode) {
         savedAnswers = await learningService.getChapterAnswers(user.id, selectedChapter.id)
       }
+
+      // Generate a session ID and log session_started
+      sessionIdRef.current = generateSessionId(user.id, courseId)
+      sessionStartRef.current = Date.now()
+      void logLearningEvent({
+        userId: user.id,
+        courseId,
+        chapterId: selectedChapter.id,
+        event: 'session_started',
+        sessionId: sessionIdRef.current,
+        totalScreens: selectedChapter.screens?.length,
+      })
     }
 
     console.log(selectedChapter.screens)
@@ -156,16 +193,39 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
     setViewState('learning')
   }
 
+  const clearScreenParams = () => {
+    const url = new URL(window.location.href)
+    url.searchParams.delete('chapter')
+    url.searchParams.delete('screen')
+    window.history.replaceState(null, '', url.toString())
+  }
+
   const handleChapterComplete = async () => {
+    // Log lesson_completed with total session duration
+    if (user && selectedChapter && !previewMode) {
+      const elapsed = sessionStartRef.current > 0
+        ? Math.round((Date.now() - sessionStartRef.current) / 1000)
+        : undefined
+      void logLearningEvent({
+        userId: user.id,
+        courseId,
+        chapterId: selectedChapter.id,
+        event: 'lesson_completed',
+        timeSpentSeconds: elapsed,
+        sessionId: sessionIdRef.current || undefined,
+      })
+    }
+
     // Call parent refetch callback if provided
     if (props.onChapterComplete) {
       await props.onChapterComplete()
     }
-    
+
     // Refetch chapters from database to get updated completion status
     await loadChapters()
-    
+
     // Return to chapters view
+    clearScreenParams()
     resetSession()
     setSelectedChapter(null)
     if (props.onExit) {
@@ -174,6 +234,7 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
   }
 
   const handleReturnToChapters = () => {
+    clearScreenParams()
     resetSession()
     setViewState('chapters')
     setSelectedChapter(null)
@@ -181,6 +242,7 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
   }
 
   const handleExit = () => {
+    clearScreenParams()
     resetSession()
     if (props.onExit) {
       props.onExit()
@@ -231,7 +293,7 @@ const LearningSessionContent: React.FC<LearningSessionProps> = (props) => {
       )}
 
       {viewState === 'learning' && (
-        <ScreenRenderer onChapterComplete={handleChapterComplete} onExit={handleExit} />
+        <ScreenRenderer onChapterComplete={handleChapterComplete} onExit={handleExit} previewMode={previewMode} />
       )}
     </>
   )

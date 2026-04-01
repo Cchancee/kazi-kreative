@@ -4,10 +4,20 @@ import { useAuth } from '@/context/AuthContext'
 import { AuthPage } from '@/components/auth/AuthPage'
 import { useEffect, useState } from 'react'
 import DashboardPage from '@/app/(dashboard)/page'
+import { useRouter } from 'next/navigation'
 
 export default function Home() {
   const { user, loading } = useAuth()
   const [mounted, setMounted] = useState(false)
+  const router = useRouter()
+  
+
+  useEffect(() => {
+    if (!loading && user) {
+      // Redirect authenticated users to their role-based dashboard
+      router.push(`/${user.role}`)
+    }
+  }, [user, loading, router])
 
 
   useEffect(() => {

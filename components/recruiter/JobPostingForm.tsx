@@ -71,6 +71,7 @@ export function JobPostingForm({
   const [internalLoading, setInternalLoading] = useState(false)
   const [formData, setFormData] = useState({
     title: initialData?.title || '',
+    company: initialData?.company || '',
     description: initialData?.description || '',
     location: initialData?.location || '',
     locationType: initialData?.locationType || 'Remote',
@@ -88,6 +89,7 @@ export function JobPostingForm({
     if (initialData) {
       setFormData({
         title: initialData?.title || '',
+        company: initialData?.company || '',
         description: initialData?.description || '',
         location: initialData?.location || '',
         locationType: initialData?.locationType || 'Remote',
@@ -108,6 +110,7 @@ export function JobPostingForm({
       // Reset to empty state only when creating new (no initialData)
       setFormData({
         title: '',
+        company: '',
         description: '',
         location: '',
         locationType: 'Remote',
@@ -228,7 +231,7 @@ export function JobPostingForm({
       setSuggestionMessage('')
       setSuggestionError('')
 
-      const response = await fetch(`${process.env.NEXT_PUBLIC_ML_SERVICE_URL}/skills`, {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_ML_SERVICE_URL}/skills/extract`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -296,7 +299,7 @@ export function JobPostingForm({
       
       const { recruiterService } = await import('@/lib/recruiterService')
       if (isEditMode) {
-        await recruiterService.updateJob(initialData.id, formData)
+        await recruiterService.updateJob(initialData.id, formData, user!.id)
       } else {
         await recruiterService.createJob(user!.id, formData)
       }
@@ -340,6 +343,17 @@ export function JobPostingForm({
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 placeholder="e.g., Senior React Developer"
+                required
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="company">Company Name</Label>
+              <Input
+                id="company"
+                value={formData.company}
+                onChange={(e) => setFormData({ ...formData, company: e.target.value })}
+                placeholder="e.g., Acme Corp"
                 required
               />
             </div>

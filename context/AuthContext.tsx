@@ -9,14 +9,15 @@ import {
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   setPersistence,
-  browserSessionPersistence,
+  browserLocalPersistence,
   sendPasswordResetEmail,
   type User as FirebaseUser,
 } from 'firebase/auth'
 import { auth, db } from '@/lib/firebase'
 import { User } from '@/types'
 import { doc, serverTimestamp, setDoc, getDoc, updateDoc } from "firebase/firestore"
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth"
+import { adminService } from '@/lib/adminService'
+import { GoogleAuthProvider, signInWithPopup, signInWithCredential } from "firebase/auth"
 import { sanitizeSkills } from '@/lib/skillUtils'
 
 const provider = new GoogleAuthProvider()
@@ -31,6 +32,7 @@ interface AuthContextType {
   logout: () => Promise<void>
   switchRole: (role: string) => Promise<void>
   loginWithGoogle: () => Promise<void>
+  loginWithGoogleOneTap: (idToken: string) => Promise<void>
   resetPassword: (email: string) => Promise<void>
 }
 
@@ -45,11 +47,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === 'undefined') return
 
-    setPersistence(auth, browserSessionPersistence).catch((error) => {
-      console.error('Persistence error:', error)
-    })
+    let unsubscribe: (() => void) | undefined
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const setup = async () => {
+      try {
+        await setPersistence(auth, browserLocalPersistence)
+      } catch (error) {
+        console.error('Persistence error:', error)
+      }
+
+      unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         setFirebaseUser(firebaseUser)
         try {
@@ -117,14 +124,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsNewUser(false)
       }
       setLoading(false)
-    })
+      })
+    }
 
-    return () => unsubscribe()
+    setup()
+
+    return () => unsubscribe?.()
   }, [])
 
   const signIn = async (email: string, password: string) => {
     try {
-      await signInWithEmailAndPassword(auth, email, password)
+      const result = await signInWithEmailAndPassword(auth, email, password)
+      adminService.logUserActivity(
+        result.user.uid,
+        result.user.email || email,
+        'user_login',
+        'user',
+        result.user.uid,
+        { method: 'email' }
+      ).catch(console.error)
     } catch (error: any) {
       let message = "Something went wrong"
 
@@ -161,6 +179,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } catch (err) {
           throw err
         }
+        adminService.logUserActivity(
+          result.user.uid,
+          email,
+          'user_registered',
+          'user',
+          result.user.uid,
+          { displayName }
+        ).catch(console.error)
         setUser({
           id: result.user.uid,
           email: result.user.email || '',
@@ -201,12 +227,71 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date(),
         updatedAt: new Date(),
       })
+      adminService.logUserActivity(
+        firebaseUser.uid,
+        firebaseUser.email || '',
+        'user_registered',
+        'user',
+        firebaseUser.uid,
+        { method: 'google', displayName: firebaseUser.displayName }
+      ).catch(console.error)
     } else {
       const normalizedSkills = sanitizeSkills(userSnap.data().skills)
       await updateDoc(userRef, {
         lastLogin: new Date(),
         ...(Array.isArray(userSnap.data().skills) ? {} : { skills: normalizedSkills }),
       })
+      adminService.logUserActivity(
+        firebaseUser.uid,
+        firebaseUser.email || '',
+        'user_login',
+        'user',
+        firebaseUser.uid,
+        { method: 'google' }
+      ).catch(console.error)
+    }
+  }
+
+  const loginWithGoogleOneTap = async (idToken: string) => {
+    const credential = GoogleAuthProvider.credential(idToken)
+    const result = await signInWithCredential(auth, credential)
+    const firebaseUser = result.user
+
+    const userRef = doc(db, "users", firebaseUser.uid)
+    const userSnap = await getDoc(userRef)
+
+    if (!userSnap.exists()) {
+      await setDoc(userRef, {
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName,
+        avatar: firebaseUser.photoURL,
+        skills: [],
+        role: "learner",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      adminService.logUserActivity(
+        firebaseUser.uid,
+        firebaseUser.email || '',
+        'user_registered',
+        'user',
+        firebaseUser.uid,
+        { method: 'google_one_tap', displayName: firebaseUser.displayName }
+      ).catch(console.error)
+    } else {
+      const normalizedSkills = sanitizeSkills(userSnap.data().skills)
+      await updateDoc(userRef, {
+        lastLogin: new Date(),
+        ...(Array.isArray(userSnap.data().skills) ? {} : { skills: normalizedSkills }),
+      })
+      adminService.logUserActivity(
+        firebaseUser.uid,
+        firebaseUser.email || '',
+        'user_login',
+        'user',
+        firebaseUser.uid,
+        { method: 'google_one_tap' }
+      ).catch(console.error)
     }
   }
 
@@ -253,7 +338,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, firebaseUser, loading, isNewUser, signIn, signUp, logout, switchRole, loginWithGoogle, resetPassword }}>
+    <AuthContext.Provider value={{ user, firebaseUser, loading, isNewUser, signIn, signUp, logout, switchRole, loginWithGoogle, loginWithGoogleOneTap, resetPassword }}>
       {children}
     </AuthContext.Provider>
   )

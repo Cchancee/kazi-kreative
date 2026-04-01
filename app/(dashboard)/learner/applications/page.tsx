@@ -7,8 +7,14 @@ import { getApplicationsByUserId } from '@/lib/applicationService'
 import { getJob } from '@/lib/jobService'
 import {
   ChevronLeft, Clock, CheckCircle, XCircle, AlertCircle,
-  Briefcase, Building2, MapPin, Calendar, FileText,
+  Briefcase, Building2, MapPin, Calendar, FileText, Eye,
 } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 interface Application {
   id: string
@@ -19,10 +25,12 @@ interface Application {
   status: 'applied' | 'reviewing' | 'accepted' | 'rejected' | 'withdrawn'
   appliedAt: Date
   coverLetter?: string
+  coverLetterFile?: { fileName: string; url: string; size: number }
 }
 
 interface ApplicationCardProps {
   application: Application
+  onView: () => void
 }
 
 const STATUS_CONFIG: Record<string, { Icon: React.ElementType; color: string; bg: string; label: string }> = {
@@ -58,7 +66,7 @@ const STATUS_CONFIG: Record<string, { Icon: React.ElementType; color: string; bg
   },
 }
 
-function ApplicationCard({ application }: ApplicationCardProps) {
+function ApplicationCard({ application, onView }: ApplicationCardProps) {
   const statusConfig = STATUS_CONFIG[application.status] || STATUS_CONFIG.applied
   const StatusIcon = statusConfig.Icon
 
@@ -78,7 +86,7 @@ function ApplicationCard({ application }: ApplicationCardProps) {
         }`}
       />
 
-      <div className="p-5 pt-[18px] flex flex-col gap-4 flex-1">
+      <div className="p-5 pt-4.5 flex flex-col gap-4 flex-1">
         {/* Status badge */}
         <div className={`inline-flex items-center gap-1.5 ${statusConfig.bg} rounded-full px-2.5 py-1 w-fit`}>
           <StatusIcon size={12} className={statusConfig.color} strokeWidth={2.5} />
@@ -116,22 +124,31 @@ function ApplicationCard({ application }: ApplicationCardProps) {
         {application.coverLetter && (
           <div className="mt-2 pt-2 border-t border-border">
             <div className="flex items-start gap-2">
-              <FileText size={12} className="text-muted-foreground flex-shrink-0 mt-1" />
+              <FileText size={12} className="text-muted-foreground shrink-0 mt-1" />
               <p className="text-xs text-muted-foreground line-clamp-2">{application.coverLetter}</p>
             </div>
           </div>
         )}
 
-        {/* Quick stats */}
+        {/* Status message */}
         {(application.status === 'accepted' || application.status === 'rejected') && (
-          <div className="mt-auto pt-2">
-            <div className="bg-muted rounded-lg px-3 py-2 text-xs font-semibold text-foreground">
-              {application.status === 'accepted'
-                ? '✨ Congratulations on your acceptance!'
-                : 'Keep exploring other opportunities!'}
-            </div>
+          <div className="bg-muted rounded-lg px-3 py-2 text-xs font-semibold text-foreground">
+            {application.status === 'accepted'
+              ? 'Congratulations on your acceptance!'
+              : 'Keep exploring other opportunities!'}
           </div>
         )}
+
+        {/* View button */}
+        <div className="mt-auto pt-2">
+          <button
+            onClick={onView}
+            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-[13px] font-extrabold text-white bg-secondary shadow-[0_4px_0_hsl(var(--secondary))] hover:-translate-y-0.5 active:translate-y-0.5 transition-all duration-[0.08s]"
+          >
+            <Eye size={14} strokeWidth={2.5} />
+            View Details
+          </button>
+        </div>
       </div>
     </div>
   )
@@ -144,6 +161,7 @@ export default function ApplicationsPage() {
   const [filteredApplications, setFilteredApplications] = useState<Application[]>([])
   const [loading, setLoading] = useState(true)
   const [selectedStatus, setSelectedStatus] = useState<string>('all')
+  const [viewingApplication, setViewingApplication] = useState<Application | null>(null)
 
   useEffect(() => {
     fetchApplications()
@@ -172,6 +190,7 @@ export default function ApplicationsPage() {
               status: app.status,
               appliedAt: app.appliedAt,
               coverLetter: app.coverLetter,
+              coverLetterFile: app.coverLetterFile,
             }
           } catch {
             return {
@@ -182,6 +201,7 @@ export default function ApplicationsPage() {
               status: app.status,
               appliedAt: app.appliedAt,
               coverLetter: app.coverLetter,
+              coverLetterFile: app.coverLetterFile,
             }
           }
         })
@@ -223,7 +243,7 @@ export default function ApplicationsPage() {
     <div className="bg-background min-h-screen font-['Nunito',sans-serif]">
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap');`}</style>
 
-      <div className="max-w-[980px] mx-auto px-5 py-9">
+      <div className="max-w-245 mx-auto px-5 py-9">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <button
@@ -296,11 +316,101 @@ export default function ApplicationsPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredApplications.map(application => (
-              <ApplicationCard key={application.id} application={application} />
+              <ApplicationCard
+                key={application.id}
+                application={application}
+                onView={() => setViewingApplication(application)}
+              />
             ))}
           </div>
         )}
       </div>
+
+      {/* ── Application detail modal ── */}
+      <Dialog open={!!viewingApplication} onOpenChange={(open) => { if (!open) setViewingApplication(null) }}>
+        <DialogContent className="rounded-2xl border-2 border-border max-w-md">
+          <DialogHeader>
+            <DialogTitle className="font-black">Application Details</DialogTitle>
+          </DialogHeader>
+          {viewingApplication && (() => {
+            const cfg = STATUS_CONFIG[viewingApplication.status] || STATUS_CONFIG.applied
+            const StatusIcon = cfg.Icon
+            const appliedDate = new Date(viewingApplication.appliedAt)
+            const daysAgo = Math.floor((Date.now() - appliedDate.getTime()) / (1000 * 60 * 60 * 24))
+            return (
+              <div className="space-y-4 pt-1">
+                {/* Status — prominent */}
+                <div className={`flex items-center gap-2.5 ${cfg.bg} rounded-2xl px-4 py-3`}>
+                  <StatusIcon size={20} className={cfg.color} strokeWidth={2.5} />
+                  <div>
+                    <p className={`font-black text-base ${cfg.color}`}>{cfg.label}</p>
+                    <p className="text-xs text-muted-foreground font-semibold mt-0.5">Current application status</p>
+                  </div>
+                </div>
+
+                {/* Job info */}
+                <div className="space-y-2">
+                  <h3 className="text-lg font-black text-foreground leading-tight">{viewingApplication.jobTitle}</h3>
+                  <div className="flex flex-wrap gap-2 text-xs font-semibold text-muted-foreground">
+                    <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-2 py-1">
+                      <Building2 size={11} />
+                      {viewingApplication.company}
+                    </div>
+                    {viewingApplication.location && (
+                      <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-2 py-1">
+                        <MapPin size={11} />
+                        {viewingApplication.location}
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1 bg-muted/60 rounded-lg px-2 py-1">
+                      <Calendar size={11} />
+                      Applied {daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo} days ago`}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Cover letter */}
+                {viewingApplication.coverLetter ? (
+                  <div className="bg-muted/60 rounded-xl p-4">
+                    <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                      <FileText size={11} /> Cover Letter
+                    </p>
+                    <p className="text-sm text-muted-foreground leading-relaxed">{viewingApplication.coverLetter}</p>
+                  </div>
+                ) : viewingApplication.coverLetterFile ? (
+                  <div className="bg-muted/60 rounded-xl p-4">
+                    <p className="text-[10px] font-extrabold text-muted-foreground uppercase tracking-wide mb-2 flex items-center gap-1.5">
+                      <FileText size={11} /> Cover Letter
+                    </p>
+                    <a
+                      href={viewingApplication.coverLetterFile.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-3 bg-card border-2 border-border rounded-xl px-3 py-2.5 hover:border-primary transition-colors group"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                        <FileText size={14} className="text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-foreground truncate group-hover:text-primary transition-colors">
+                          {viewingApplication.coverLetterFile.fileName}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground font-semibold">
+                          {(viewingApplication.coverLetterFile.size / 1024).toFixed(1)} KB · Click to open
+                        </p>
+                      </div>
+                    </a>
+                  </div>
+                ) : (
+                  <div className="bg-muted/60 rounded-xl p-4 text-center">
+                    <p className="text-xs text-muted-foreground font-semibold">No cover letter submitted</p>
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

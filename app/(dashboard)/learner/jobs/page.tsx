@@ -3,11 +3,12 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/context/AuthContext'
-import { getJobs, applyForJob } from '@/lib/jobService'
+import { getJobs } from '@/lib/jobService'
 import { getApplicationsByUserId } from '@/lib/applicationService'
+import Link from 'next/link'
 import {
-  Briefcase, MapPin, DollarSign, Clock, ChevronLeft,
-  ArrowRight, Search, Filter, Sparkles, AlertCircle,
+  Briefcase, MapPin, DollarSign, ChevronLeft,
+  ArrowRight, Search, Filter, AlertCircle, CheckCircle2,
 } from 'lucide-react'
 
 interface Job {
@@ -26,45 +27,41 @@ interface Job {
 interface JobCardProps {
   job: Job
   isApplied: boolean
-  onApply: (jobId: string) => void
-  isApplying: boolean
 }
 
-function JobCard({ job, isApplied, onApply, isApplying }: JobCardProps) {
+function JobCard({ job, isApplied }: JobCardProps) {
   return (
     <div className="bg-card rounded-2xl border-2 border-border shadow-[0_4px_0_hsl(var(--border))] flex flex-col overflow-hidden transition-all duration-150 hover:-translate-y-1 hover:shadow-[0_8px_0_hsl(var(--border))]">
       {/* Top accent stripe */}
-      <div className={`h-1 ${isApplied ? 'bg-primary' : 'bg-secondary'}`} />
+      <div className={`h-1.5 ${isApplied ? 'bg-primary' : 'bg-secondary'}`} />
 
-      <div className="p-5 pt-[18px] flex flex-col gap-4 flex-1">
+      <div className="p-5 pt-4.5 flex flex-col gap-4 flex-1">
         {/* Company badge + type */}
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="text-xs font-bold bg-primary/10 text-primary rounded-full px-2.5 py-1">
             {job.company}
           </div>
           {job.jobType && (
-            <div className="text-xs font-bold bg-secondary/10 text-secondary rounded-full px-2.5 py-1">
+            <div className="text-xs font-bold bg-secondary/10 text-secondary rounded-full px-2.5 py-1 capitalize">
               {job.jobType}
             </div>
           )}
         </div>
 
         {/* Title */}
-        <div>
-          <h3 className="text-[15px] font-black text-foreground leading-tight">{job.title}</h3>
-        </div>
+        <h3 className="text-[15px] font-black text-foreground leading-tight">{job.title}</h3>
 
         {/* Location & Salary */}
-        <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground font-semibold">
+        <div className="flex items-center gap-2 flex-wrap text-xs text-muted-foreground font-semibold">
           {job.location && (
             <div className="flex items-center gap-1 bg-muted/50 rounded-lg px-2 py-1">
-              <MapPin size={12} />
+              <MapPin size={11} />
               {job.location}
             </div>
           )}
           {job.salaryRange && (
             <div className="flex items-center gap-1 bg-muted/50 rounded-lg px-2 py-1">
-              <DollarSign size={12} />
+              <DollarSign size={11} />
               {job.salaryRange}
             </div>
           )}
@@ -77,28 +74,21 @@ function JobCard({ job, isApplied, onApply, isApplying }: JobCardProps) {
           </p>
         )}
 
-        {/* CTA Button */}
+        {/* CTA */}
         <div className="mt-auto pt-2">
-          <button
-            onClick={() => onApply(job.id)}
-            disabled={isApplied || isApplying}
-            className={`w-full rounded-xl px-4 py-2.5 text-[13px] font-extrabold cursor-pointer flex items-center justify-center gap-2 font-sans transition-[transform,box-shadow] duration-[0.08s] ${
-              isApplied
-                ? 'bg-primary/10 text-primary border-2 border-primary/20'
-                : 'bg-secondary text-white shadow-[0_4px_0_hsl(var(--secondary))] hover:-translate-y-0.5 hover:shadow-[0_6px_0_hsl(var(--secondary))]'
-            } ${isApplying ? 'opacity-50' : ''}`}
-          >
-            {isApplied ? (
-              <>
-                Already Applied
-              </>
-            ) : (
-              <>
+          {isApplied ? (
+            <div className="w-full flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-extrabold bg-primary/10 text-primary border-2 border-primary/20">
+              <CheckCircle2 size={14} strokeWidth={2.5} />
+              Already Applied
+            </div>
+          ) : (
+            <Link href={`/learner/jobs/${job.id}`} className="block">
+              <button className="w-full rounded-xl px-4 py-2.5 text-[13px] font-extrabold text-white bg-secondary shadow-[0_4px_0_hsl(var(--secondary))] hover:-translate-y-0.5 hover:shadow-[0_6px_0_hsl(var(--secondary))] flex items-center justify-center gap-2 transition-[transform,box-shadow] duration-[0.08s]">
                 <ArrowRight size={14} strokeWidth={2.5} />
-                {isApplying ? 'Applying...' : 'Apply Now'}
-              </>
-            )}
-          </button>
+                View Details
+              </button>
+            </Link>
+          )}
         </div>
       </div>
     </div>
@@ -113,7 +103,6 @@ export default function JobsBrowsePage() {
   const [appliedJobIds, setAppliedJobIds] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
-  const [applyingJobId, setApplyingJobId] = useState<string | null>(null)
 
   useEffect(() => {
     fetchJobs()
@@ -155,17 +144,11 @@ export default function JobsBrowsePage() {
     setFilteredJobs(filtered)
   }
 
-  const handleApply = async (jobId: string) => {
-    if (!user?.id || appliedJobIds.has(jobId)) return
-    
-    router.push(`/learner/apply-job/${jobId}`)
-  }
-
   return (
     <div className="bg-background min-h-screen font-['Nunito',sans-serif]">
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap');`}</style>
 
-      <div className="max-w-[980px] mx-auto px-5 py-9">
+      <div className="max-w-245 mx-auto px-5 py-9">
         {/* Header */}
         <div className="flex items-center gap-4 mb-8">
           <button
@@ -232,8 +215,6 @@ export default function JobsBrowsePage() {
                 key={job.id}
                 job={job}
                 isApplied={appliedJobIds.has(job.id)}
-                onApply={handleApply}
-                isApplying={applyingJobId === job.id}
               />
             ))}
           </div>
